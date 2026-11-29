@@ -3,6 +3,8 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const labels = {queued:'排队中',sending:'正在发送',accepted:'已发出 · 邮箱已接受',failed:'发送失败',unknown:'结果待核查',cancelled:'已取消'};
   const date = value => value ? new Date(value).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai'}) : '';
+  const MB = 1024 * 1024;
+  const imageSize = bytes => `${(bytes / MB).toFixed(2)}MB`;
   let account, defaultQr, extras = [], omitDefaultQr = false, settingsQr, options, previewPayload, submitting = false, uploads = 0, historyTimer;
   const pendingKey = () => `pupu-mail-pending:${options.user.id}`;
   const pendingRecord = () => {try {return JSON.parse(sessionStorage.getItem(pendingKey()) || 'null');} catch {return null;}};
@@ -21,18 +23,63 @@
     if(button.disabled)return;button.disabled = true;
     try {await fn();} catch(e) {message(status, e.name==='TimeoutError' ? '连接超时，请稍后再试' : e.message, true);} finally {button.disabled = false;}
   }
-  function qrImage(qr, control = '') {return qr ? `<figure class="mail-image"><a href="${esc(qr.url)}" target="_blank" rel="noopener"><img src="${esc(qr.url)}" alt="${esc(qr.name)}"></a><figcaption>${esc(qr.name)}</figcaption>${control}</figure>` : '';}
+  function qrImage(qr, control = '') {return qr ? `<figure class="mail-image"><a href="${esc(qr.url)}" target="_blank" rel="noopener"><img src="${esc(qr.url)}" alt="${esc(qr.name)}"></a><figcaption>${esc(qr.name)}${qr.originalSize ? `<small>已压缩 ${imageSize(qr.originalSize)} → ${imageSize(qr.size)}</small>` : ''}</figcaption>${control}</figure>` : '';}
   function renderAttachments() {
     $('#mail-sender-summary').textContent = account ? `发件人：${account.displayName} <${account.email}>` : '请先绑定自己的QQ／新浪邮箱';
     const qr = account ? account.qr : defaultQr;
     $('#mail-images').innerHTML = (qr && !omitDefaultQr ? qrImage(qr, '<button type="button" data-remove-default>本次移除</button>') : qr ? '<button type="button" class="secondary-button small" data-restore-default>恢复默认二维码</button>' : '') + extras.map(f => qrImage(f, `<button type="button" data-remove-image="${esc(f.id)}">删除</button>`)).join('');
-    $('#mail-image-summary').textContent = `本次 ${(qr && !omitDefaultQr ? 1 : 0) + extras.length} 张图片 · 每张≤5MB，合计≤20MB，最多6张（含二维码）`;
+    const images = [...extras,...(qr && !omitDefaultQr ? [qr] : [])];
+    $('#mail-image-summary').textContent = `本次 ${images.length} 张图片 · ${imageSize(images.reduce((n,f)=>n+f.size,0))} / 20MB · 最多6张（含二维码）。JPG、PNG、WebP原图可选至50MB，大图自动压缩后发送，原文件保留；GIF动图≤5MB。`;
   }
   async function refreshAccount() {const data = await api('account');account = data.account;defaultQr = data.defaultQr;renderAttachments();return data;}
-  async function upload(file) {
+  async function prepareImage(file, availableBytes = 20 * MB) {
     if (!['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)) throw Error('请选择PNG、JPG、GIF或WebP图片');
-    if (file.size > 5*1024*1024) throw Error('每张图片不能超过5MB');
-    return (await api('files?name=' + encodeURIComponent(file.name), file, true)).file;
+    if (!file.size) throw Error('图片为空，请重新选择');
+    if (file.size > 50 * MB) throw Error('原图超过50MB，请先缩小尺寸再添加');
+    if (availableBytes <= 0) throw Error('本次图片已满20MB，请先移除一张图片');
+    if (file.type === 'image/gif') {
+      if (file.size > Math.min(5 * MB, availableBytes)) throw Error('GIF动图需不超过5MB且本次合计不超过20MB，请缩小动图或改选静态产品图');
+      return file;
+    }
+    const target = Math.min(3 * MB, availableBytes);
+    if (file.size <= target) return file;
+    // Do not flatten an animated PNG/WebP into a single frame without notice.
+    if (file.type === 'image/png' || file.type === 'image/webp') {
+      const bytes = new DataView(await file.arrayBuffer());
+      const littleEndian = file.type === 'image/webp';
+      for (let offset = littleEndian ? 12 : 8; offset + 8 <= bytes.byteLength;) {
+        const typeOffset = offset + (littleEndian ? 0 : 4);
+        const type = String.fromCharCode(...new Uint8Array(bytes.buffer, typeOffset, 4));
+        if (type === 'acTL' || type === 'ANIM') {
+          if (file.size <= Math.min(5 * MB, availableBytes)) return file;
+          throw Error('这张是动态图片，无法自动压缩并保留动画；请缩小到5MB以内或改选静态产品图');
+        }
+        const size = bytes.getUint32(offset + (littleEndian ? 4 : 0), littleEndian);
+        offset += size + (littleEndian ? 8 + size % 2 : 12);
+      }
+    }
+    const url = URL.createObjectURL(file), img = new Image(), canvas = document.createElement('canvas');
+    try {
+      await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('图片无法读取，请重新导出为JPG或PNG后添加'));img.src=url;});
+      if (!img.naturalWidth || !img.naturalHeight) throw Error('图片尺寸无效');
+      let scale = Math.min(1, 4096 / Math.max(img.naturalWidth,img.naturalHeight));
+      for (let attempt = 0; attempt < 6; attempt++, scale *= 0.8) {
+        canvas.width = Math.max(1,Math.round(img.naturalWidth * scale));canvas.height = Math.max(1,Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext('2d');if (!ctx) throw Error('当前浏览器无法压缩图片，请换用Chrome或Safari');
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        for (const quality of [0.92,0.85,0.78]) {
+          const blob = await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+          if (!blob) throw Error('图片压缩失败，请缩小图片尺寸后重试');
+          if (blob.size <= target) return new File([blob],`${file.name.replace(/\.[^.]+$/, '')}-邮件版.jpg`,{type:'image/jpeg',lastModified:file.lastModified});
+        }
+      }
+      throw Error('剩余附件空间不足，请移除一张图片后重试');
+    } finally {URL.revokeObjectURL(url);canvas.width=canvas.height=1;img.src='';}
+  }
+  async function upload(file, availableBytes = 20 * MB) {
+    const prepared = await prepareImage(file, availableBytes);
+    const result = (await api('files?name=' + encodeURIComponent(prepared.name), prepared, true)).file;
+    return prepared === file ? result : {...result,originalSize:file.size};
   }
   function renderSettingsQr() {$('#mail-settings-qr').innerHTML = qrImage(settingsQr) || '<p class="muted">已关闭默认图片，发送时仍可临时添加。</p>';}
   async function openSettings() {
@@ -121,8 +168,20 @@
     $('#mail-disconnect').onclick=e=>run(e.currentTarget,async()=>{if(!confirm('解绑当前邮箱并取消尚未发送的排队邮件？发送记录会保留。'))return;await api('disconnect',{});account=null;renderAttachments();$('#mail-disconnect').hidden=true;message('#mail-settings-status','已解绑邮箱');await refreshHistory();});
     $('#mail-qr-restore').onclick=()=>{settingsQr=defaultQr;renderSettingsQr();message('#mail-settings-status','请点击“验证并保存设置”保存默认图片');};
     $('#mail-qr-remove').onclick=()=>{settingsQr=null;renderSettingsQr();message('#mail-settings-status','请点击“验证并保存设置”保存关闭默认图片的设置');};
-    $('#mail-qr-input').onchange=async e=>{const f=e.target.files[0];if(!f)return;uploads++;message('#mail-settings-status','正在上传默认图片…');try{settingsQr=await upload(f);renderSettingsQr();message('#mail-settings-status','上传完成，请验证并保存设置');}catch(err){message('#mail-settings-status',err.message,true);}finally{uploads--;e.target.value='';}};
-    $('#mail-extra-images').onchange=async e=>{const files=[...e.target.files];uploads++;message('#mail-compose-status','正在上传图片…');try{for(const f of files){const qr=account?account.qr:defaultQr;const current=[...extras,...(qr&&!omitDefaultQr?[qr]:[])];if(current.length>=6||current.reduce((n,x)=>n+x.size,0)+f.size>20*1024*1024)throw Error('包含二维码在内，最多6张图片，合计不超过20MB');extras.push(await upload(f));renderAttachments();}message('#mail-compose-status','图片已添加，预览后即可一起发送');}catch(err){message('#mail-compose-status',err.message,true);}finally{uploads--;e.target.value='';}};
+    $('#mail-qr-input').onchange=async e=>{const input=e.target,f=input.files[0];if(!f||uploads)return;uploads++;input.disabled=true;message('#mail-settings-status','正在处理默认图片，大图会自动压缩…');try{settingsQr=await upload(f);renderSettingsQr();message('#mail-settings-status','图片已处理，请验证并保存设置');}catch(err){message('#mail-settings-status',err.message,true);}finally{uploads--;input.value='';input.disabled=false;}};
+    $('#mail-extra-images').onchange=async e=>{
+      const input=e.target,files=[...input.files];if(!files.length||uploads)return;uploads++;input.disabled=true;let added=0;
+      try {
+        for(const f of files){
+          const qr=account?account.qr:defaultQr,current=[...extras,...(qr&&!omitDefaultQr?[qr]:[])];
+          if(current.length>=6)throw Error('包含二维码在内，最多6张图片，请先移除一张');
+          message('#mail-compose-status',`正在处理第 ${added+1}/${files.length} 张：${f.name}，大图会自动压缩…`);
+          const image=await upload(f,20*MB-current.reduce((n,x)=>n+x.size,0));extras.push(image);added++;renderAttachments();
+        }
+        message('#mail-compose-status','图片已添加，预览后即可一起发送');
+      }catch(err){message('#mail-compose-status',`${added ? `已添加${added}张。` : ''}${err.message}`,true);}
+      finally{uploads--;input.value='';input.disabled=false;}
+    };
     $('#mail-images').onclick=e=>{if(e.target.closest('[data-remove-default]'))omitDefaultQr=true;if(e.target.closest('[data-restore-default]'))omitDefaultQr=false;const remove=e.target.closest('[data-remove-image]');if(remove)extras=extras.filter(f=>f.id!==remove.dataset.removeImage);renderAttachments();};
     $('#mail-preview-send').onclick=e=>run(e.currentTarget,prepare,'#mail-compose-status');$('#mail-confirm-send').onclick=submit;
     $('#outreach-dialog').addEventListener('close',()=>options.afterSend());
