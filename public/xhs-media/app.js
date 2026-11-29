@@ -2726,11 +2726,14 @@
     $("#creator-pagination").innerHTML = `<span>共 ${allRows.length} 位 · 第 ${creatorPage} / ${pageCount} 页 · 每页 ${creatorPageSize} 位</span><button type="button" data-creator-page="-1" ${creatorPage === 1 ? "disabled" : ""}>上一页</button><button type="button" data-creator-page="1" ${creatorPage === pageCount ? "disabled" : ""}>下一页</button>`;
     $("#creator-table").innerHTML = rows.length ? rows.map((item) => {
       const delayTag = creatorDelayTag(item), products = creatorCooperatedProducts(item), tags = creatorTagList(item.creatorTags);
+      const email = creatorEmail(item), wechat = creatorWechat(item);
       return `<tr>
         <td data-label="操作"><div class="compact-row-actions"><button class="secondary-button small" data-edit-creator="${escapeHtml(item.id)}">编辑</button><input type="checkbox" data-select-creator="${escapeHtml(item.id)}" ${selectedCreatorIds.has(item.id)?'checked':''} ${canSelectCreator(item)?'':'disabled'} aria-label="选择${escapeHtml(item.name)}建联" /></div></td>
         <td data-label="达人"><div class="cell-title"><div class="creator-name-line">${item.isBlacklisted?'<span class="blacklist-badge">黑名单</span>':''}<strong>${escapeHtml(item.name)}</strong></div>
           ${item.isBlacklisted?`<span class="blacklist-reason">${escapeHtml(item.blacklistReason || '原因待补')}</span>`:''}
           ${delayTag?`<span class="pill ${delayTag.tone}">${escapeHtml(delayTag.label)}</span>`:''}
+          <small class="creator-contact-email${email ? '' : ' muted'}">邮箱：${escapeHtml(email || '未填写')}</small>
+          <small class="creator-contact-wechat${wechat ? '' : ' muted'}">微信：${escapeHtml(wechat || (creatorOutreachStatus(item) === '已加微信' ? '已添加，微信号未填写' : '未填写'))}</small>
           ${item.profileLink?`<a href="${escapeHtml(item.profileLink)}" target="_blank" rel="noreferrer">打开主页</a>`:''}
           <small class="muted">新增：${escapeHtml(creatorCreatedDate(item) || '未记录')}</small>
           ${tags.length?`<div class="creator-tags-inline">${tags.map(t=>`<span class="pill blue">${escapeHtml(t)}</span>`).join('')}</div>`:''}
