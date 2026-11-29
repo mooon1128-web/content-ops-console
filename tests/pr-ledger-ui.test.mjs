@@ -117,11 +117,14 @@ test('a stale or empty bulk selection never causes a partial delete',async()=>{
  assert.equal(f.patches(),0);assert.equal(f.remote().placements.length,2);assert.equal(f.s.pending(),null);
 });
 
-test('creator list moves editing first, marks blacklist before names, and keeps contacts out of the list',()=>{
+test('creator list keeps editing and blacklist first, then shows email and WeChat under the name',()=>{
  const f=setup();const creator={id:'flagged',name:'Marked creator',tier:'素人',isBlacklisted:true,blacklistReason:'Repeated non-delivery',email:'private@example.invalid',contactAddress:'Private address',wechat:'private-wechat'};
  f.s.setState({...structuredClone(seed),creators:[creator]});f.s.prepareCreatorTable();f.s.renderCreators();const html=f.node('#creator-table').innerHTML;
  assert.ok(html.indexOf('data-edit-creator')<html.indexOf('Marked creator</strong>'));
  assert.ok(html.indexOf('blacklist-badge')<html.indexOf('Marked creator</strong>'));
- assert.match(html,/Repeated non-delivery/);assert.doesNotMatch(html,/private@example|Private address|private-wechat/);
+ assert.match(html,/Repeated non-delivery/);assert.doesNotMatch(html,/Private address/);
+ const nameCell=html.split('data-label="达人"')[1].split('</td>')[0];
+ assert.match(nameCell,/邮箱：private@example.invalid/);assert.match(nameCell,/微信：private-wechat/);
+ assert.ok(nameCell.indexOf('Marked creator</strong>')<nameCell.indexOf('邮箱：'));
  assert.equal(f.s.read().creators[0].contactAddress,'Private address');
 });
