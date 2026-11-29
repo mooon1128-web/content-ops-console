@@ -1183,7 +1183,7 @@
 
   function creatorOutreachText(item) {
     return [
-      "宝宝你好呀，我是Chloe。",
+      `宝宝你好呀，我是${currentUser?.name || "pupuhome商务对接"}。`,
       "",
       "看到你的账号内容风格很适合我们这边的小红书合作，想先和你建联沟通一下～",
       "",
@@ -1234,7 +1234,7 @@
               <strong>${escapeHtml(item.name)}</strong>
               <div class="outreach-draft-meta">
                 <span>新增：${escapeHtml(creatorCreatedDate(item) || "未记录")}</span>
-                <span>邮件：${emailSentAt ? `已发 ${escapeHtml(emailSentAt)}` : "未发"}</span>
+                <span>邮件：${emailSentAt ? `${item.outreachLastMail?.status === "accepted" ? "已发" : "历史标记，未核实"} ${escapeHtml(emailSentAt)}` : "未发"}</span>
                 ${item.outreachEmailSentCount ? `<span>次数：${number(item.outreachEmailSentCount)}</span>` : ""}
               </div>
             </div>
@@ -1263,6 +1263,7 @@
     $("#outreach-status-filter").value = "all";
     renderOutreachDialog();
     $("#outreach-dialog").showModal();
+    window.OutreachMail?.opened();
   }
 
   function outreachDraftsFromDialog() {
@@ -1279,7 +1280,7 @@
       const creator = creators.find((item) => item.id === draft.id);
       if (!creator) return;
       if (draft.email) creator.email = draft.email;
-      if (!String(creator.wechat || "").trim()) creator.outreachStatus = status;
+      if (!String(creator.wechat || "").trim() && !["已发出","已回复","已加微信","不合适"].includes(creator.outreachStatus)) creator.outreachStatus = status;
       creator.lastOutreachAt = today();
       if (options.emailSent && draft.email) {
         creator.outreachEmailSentAt = today();
@@ -1319,8 +1320,8 @@
         window.location.href = `mailto:${draft.email}?subject=${subject}&body=${body}`;
       }, index * 650);
     });
-    updateCreatorsFromOutreachDrafts(emailDrafts, "已发出", { emailSent: true });
-    toast(`已准备打开 ${emailDrafts.length} 封邮件草稿，并已记录发送日期`);
+    updateCreatorsFromOutreachDrafts(emailDrafts, "草稿已生成");
+    toast(`已准备打开 ${emailDrafts.length} 封草稿，图片请在邮件软件中添加；尚未记录为已发送`);
   }
 
   function openWechatQueueDialog(rows) {
@@ -4199,7 +4200,7 @@
     const cloudState=await response.json();
     const backup={source:API_URL,account:user.username,at:new Date().toISOString(),draft,cloudState};
     const panel=document.createElement('main');panel.className='recovery-page';
-    panel.innerHTML='<h1>保全待同步记录</h1><p>此页面只读取本机草稿与云端记录，不提交、不清除。</p><p id="recovery-count"></p><button type="button" id="recovery-download" class="primary-button">下载核对备份</button><p id="recovery-feedback" role="status"></p><a href="/xhs-media/?ui=20261128-creator-added-date-v8">备份完成后打开新版</a>';
+    panel.innerHTML='<h1>保全待同步记录</h1><p>此页面只读取本机草稿与云端记录，不提交、不清除。</p><p id="recovery-count"></p><button type="button" id="recovery-download" class="primary-button">下载核对备份</button><p id="recovery-feedback" role="status"></p><a href="/xhs-media/?ui=20261129-outreach-mail-v9">备份完成后打开新版</a>';
     document.body.replaceChildren(panel);
     $('#recovery-count').textContent=`本机待同步更改 ${draft?.operations?.length||0} 项；云端投放 ${cloudState.placements?.length||0} 条。请保留原来卡住的页面，先下载备份核对。`;
     $('#recovery-download').onclick=()=>{downloadRecovery(backup,'PR保存故障核对_'+today()+'.json');$('#recovery-feedback').textContent='已发起备份下载，请确认文件已保存。原页面和草稿仍保留。';};
@@ -4246,6 +4247,8 @@
       if(!allowSyncInteraction(event)){event.preventDefault();event.stopImmediatePropagation();if(event.type==='click')toast(syncMessage||'当前无法提交，请先导出修改并关闭窗口处理登录或同步冲突');}
     },true);
     hydrateControls();bindEvents();renderAll();await cloud.start();
+    window.OutreachMail?.mount({user:currentUser,getDrafts:outreachDraftsFromDialog,
+      beforeSend:()=>cloud.flush(),afterSend:()=>cloud.refresh()});
     const targetPlacement=new URLSearchParams(location.search).get('placement');
     const loadedProducts=loadWholesaleProducts();
     const targetCatalog=new URLSearchParams(location.search).get('catalog');
@@ -4257,7 +4260,7 @@
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud.refresh()});
     let renderedPrDate=prToday();
     window.setInterval(()=>{const date=prToday();if(date!==renderedPrDate&&!hasOpenEditorDialog()&&!document.activeElement?.matches('input,textarea,select')){renderedPrDate=date;renderAll();}},60000);
-    InterfaceUpdate.mount({current:'20261128-creator-added-date-v8',url:'/api/xhs-media/version',host:syncPanel,
+    InterfaceUpdate.mount({current:'20261129-outreach-mail-v9',url:'/api/xhs-media/version',host:syncPanel,
       getBlockReason:()=>hasPendingLocalSync()||cloud?.saving?'有尚未确认的保存或同步冲突，请先完成同步；必要时导出待同步修改。':
         hasOpenEditorDialog()?'请先保存或取消正在编辑的表单，再更新界面。':
         !cloud?.ready||cloud?.stopped?'请先恢复登录和数据连接。':

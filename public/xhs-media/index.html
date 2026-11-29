@@ -5,7 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小红书媒介投放跟踪台</title>
-  <link rel="stylesheet" href="styles.css?v=20261128-creator-added-date-v8" />
+  <link rel="stylesheet" href="outreach-mail.css?v=20261129-outreach-mail-v9" />
+  <link rel="stylesheet" href="styles.css?v=20261129-outreach-mail-v9" />
 </head>
 <body>
   <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true">‹ 收起菜单</button>
@@ -114,6 +115,7 @@
         <div class="heading-actions">
           <button class="primary-button" id="add-creator">新增达人</button>
           <button class="secondary-button" id="bulk-outreach">批量建联</button>
+          <button class="secondary-button" id="mail-settings-open">邮箱与发送记录</button>
           <button class="secondary-button" id="bulk-wechat">微信待添加</button>
           <button class="secondary-button" id="resync-creators">同步合作记录</button>
         </div>
@@ -390,8 +392,8 @@
       <div class="dialog-title">
         <div>
           <span class="eyebrow">OUTREACH EMAIL</span>
-          <h2>建联草稿</h2>
-          <small id="outreach-email-target" class="muted">可逐条编辑正文，再统一打开邮件草稿</small>
+          <h2>建联邮件</h2>
+          <small id="outreach-email-target" class="muted">可逐条编辑正文，添加图片后预览发送</small>
         </div>
         <button type="button" class="icon-button" data-close="outreach-dialog" aria-label="关闭">×</button>
       </div>
@@ -424,12 +426,14 @@
         </label>
       </div>
       <div id="outreach-filter-summary" class="outreach-filter-summary"></div>
+      <section class="mail-compose-panel"><strong id="mail-sender-summary">正在读取发件邮箱…</strong><div class="mail-tools"><button type="button" class="secondary-button small" id="mail-compose-settings">设置发件邮箱</button><label class="secondary-button small mail-upload">添加本次图片<input id="mail-extra-images" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label></div><div id="mail-images" class="mail-images"></div><p id="mail-image-summary"></p><p id="mail-compose-status" role="status" aria-live="polite"></p></section>
       <div id="outreach-preview" class="outreach-draft-list"></div>
       <div class="dialog-actions brief-actions">
         <button type="button" class="secondary-button" data-close="outreach-dialog">取消</button>
         <div>
           <button type="button" class="secondary-button" id="copy-outreach-email">复制全部正文</button>
-          <button type="button" class="primary-button" id="open-mailto">批量打开邮件草稿</button>
+          <button type="button" class="secondary-button" id="open-mailto">用电脑邮件打开草稿</button>
+          <button type="button" class="primary-button" id="mail-preview-send">预览并发送</button>
         </div>
       </div>
     </div>
@@ -511,6 +515,6 @@
   <datalist id="creator-type-list"></datalist>
   <datalist id="creator-name-list"></datalist>
   <div id="toast" class="toast" role="status"></div>
-  <script src="/ops-core.cjs?v=20261122"></script><script src="/cloud-sync.js?v=20261122"></script><script src="interface-update.js?v=20261128-creator-added-date-v8"></script><script src="/promotion-data.cjs?v=20261128-creator-added-date-v8"></script><script src="product-catalog-ui.js?v=20261128-creator-added-date-v8"></script><script src="app.js?v=20261128-creator-added-date-v8"></script>
+  <script src="/ops-core.cjs?v=20261122"></script><script src="/cloud-sync.js?v=20261122"></script><script src="interface-update.js?v=20261129-outreach-mail-v9"></script><script src="/promotion-data.cjs?v=20261129-outreach-mail-v9"></script><script src="product-catalog-ui.js?v=20261129-outreach-mail-v9"></script><script src="outreach-mail.js?v=20261129-outreach-mail-v9"></script><script src="app.js?v=20261129-outreach-mail-v9"></script>
 </body>
 </html>
