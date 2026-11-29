@@ -5,13 +5,14 @@ import {createPurchaseFiles} from './purchase-files.js';
 import {workspaceView} from './stock-archives.js';
 import { stockView, roleOf, hasStockRole, fail } from './stock-model.js';
 import {createXhsStore,publicXhs} from './xhs-store.js';
+import {createMailState,createOutreachMail,recordAcceptedMail} from './outreach-mail.js';
 import {currentWholesaleProducts,catalogCostInfo,createCatalogReader} from './wholesale-catalog.js';
 import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261128-creator-added-date-v8';
-const XHS_UI_VERSION='20261128-creator-added-date-v8';
+const BUILD_ID='20261129-outreach-mail-v9';
+const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
 import { createHmac, timingSafeEqual, randomUUID, createHash } from "node:crypto";
@@ -794,6 +795,12 @@ async function readContentOpsVersion() {
 
 const access = createAccessControl({ read: readContentOpsState, readAccess: readAccessOnly, write: writeContentOpsState });
 const xhsStore=createXhsStore({file:xhsDataFile,remote:hasSupabaseStateStore()?supabaseRequest:null,stateId:xhsMediaStateId});
+const outreachMail=createOutreachMail({
+  store:createMailState({file:join(dirname(dataFile),'outreach-mail-private.json'),remote:hasSupabaseStateStore()?supabaseRequest:null,stateId:`${xhsMediaStateId}-outreach-mail-v1`}),
+  filesDir:join(dirname(dataFile),'outreach-mail-images'),defaultQrPath:join(__dirname,'mail-default-qr.jpg'),
+  readAccess:async()=>(await readAccessOnly())._access,readCreators:async()=>(await xhsStore.read()).creators,
+  recordAccepted:message=>recordAcceptedMail(xhsStore,message)
+});
 const stockStore = createStockStore({file:process.env.STOCK_OPS_DATA || join(dirname(dataFile),'stock-ops-data.json'),remote:hasSupabaseStateStore()?supabaseRequest:null,stateId:process.env.STOCK_OPS_STATE_ID || `${contentOpsStateId}-stock-ops`});
 const costFilesDir=process.env.STOCK_OPS_FILES_DIR || join(dirname(process.env.STOCK_OPS_DATA || dataFile),'stock-ops-cost-files');
 const purchaseFiles=createPurchaseFiles({dir:join(costFilesDir,'purchase-contracts'),readState:()=>stockStore.read('workspace')});
@@ -992,6 +999,31 @@ const server = createServer(async (request, response) => {
     }
     if(url.pathname==='/api/xhs-media/version'&&request.method==='GET'){send(response,200,{updatedAt:await xhsStore.version(),build:BUILD_ID,uiVersion:XHS_UI_VERSION});return;}
     if(url.pathname==='/api/xhs-media/session'&&request.method==='GET'){const u=request.xhsUser;send(response,200,{user:{id:u.id,name:u.name,username:u.username,role:u.role,stockRole:u.stockRole},build:BUILD_ID});return;}
+    if(url.pathname.startsWith('/api/xhs-media/mail/')){
+      const path=url.pathname.slice('/api/xhs-media/mail/'.length),user=request.xhsUser;
+      if(request.method==='GET'){
+        if(path==='account'){send(response,200,await outreachMail.info(user));return;}
+        if(path==='batches'){send(response,200,await outreachMail.history(user));return;}
+        if(/^files\/[a-z0-9-]+$/i.test(path)){
+          const f=await outreachMail.file(user,path.slice(6));
+          response.writeHead(200,{'Content-Type':f.type,'Content-Length':f.bytes.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});response.end(f.bytes);return;
+        }
+      }
+      if(request.method==='POST'){
+        if(path==='files'){
+          if(!/^image\/(png|jpeg|gif|webp)$/.test(request.headers['content-type']||''))throw fail(415,'请选择PNG、JPG、GIF或WebP图片');
+          const chunks=[];let size=0;for await(const chunk of request){size+=chunk.length;if(size>5*1024*1024)throw fail(413,'每张图片不能超过5MB');chunks.push(chunk);}
+          send(response,201,{file:await outreachMail.upload(user,Buffer.concat(chunks),url.searchParams.get('name'))});return;
+        }
+        if(!String(request.headers['content-type']||'').startsWith('application/json'))throw fail(415,'请使用JSON请求');
+        const body=JSON.parse(await readBody(request));
+        if(path==='account'){send(response,200,await outreachMail.bind(user,body));return;}
+        if(path==='disconnect'){send(response,200,await outreachMail.disconnect(user));return;}
+        if(path==='batches'){send(response,202,await outreachMail.enqueue(user,body));return;}
+        if(/^batches\/[a-z0-9-]+\/cancel$/i.test(path)){send(response,200,await outreachMail.cancel(user,path.split('/')[1]));return;}
+      }
+      throw fail(404,'邮件操作不存在');
+    }
     if(url.pathname==='/api/xhs-media/state'){
       if(request.method==='GET'){send(response,200,await xhsStore.read());return;}
       if(request.method==='PATCH'){
@@ -1008,8 +1040,10 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, host, () => {
+  outreachMail.start();
   console.log(`Content Ops is running at http://${host === "0.0.0.0" ? "localhost" : host}:${port}`);
   console.log(`Shared data file: ${dataFile}`);
   console.log(`XHS media data file: ${xhsDataFile}`);
   stockStore.optimize().then(result=>{stockOptimization=result;}).catch(error=>{stockOptimization={status:'deferred'};console.warn('Stock evidence optimization deferred:',error.message);});
 });
+server.on('close',()=>outreachMail.stop());
