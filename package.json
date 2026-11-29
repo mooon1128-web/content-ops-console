@@ -9,5 +9,8 @@
     "sync:xhs": "node scripts/sync-xhs-public-data.mjs",
     "dev:xhs": "node scripts/sync-xhs-public-data.mjs && node content-ops/server.js --host 127.0.0.1",
     "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.1"
   }
 }
