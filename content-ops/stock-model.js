@@ -5,6 +5,7 @@ import { importCatalog } from './catalog-import.js';
 import { applyProcurement } from './procurement.js';
 import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPONENT_BASIS} from './sales-components.js';
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
+import {inventoryEstimate,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 
 export const fail = (status, message) => Object.assign(new Error(message), {status});
@@ -158,15 +159,28 @@ function apply(s,action,p,user,now,context={}) {
     if(inventoryWeek(day)!==day)throw fail(400,'库存日期请选择周六');
     if(day>chinaDate(now))throw fail(400,'不能提前记录未来周六的库存');
     if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)throw fail(400,'请至少填写一款库存数量');
+    const countedAt=p.countedAt?instant(p.countedAt):null;
+    if(countedAt&&(countedAt>now||inventoryWeek(chinaDate(countedAt))!==day))throw fail(400,'盘点截止时间须在所选库存周内，且不能晚于现在');
+    const groups=countedAt?inventoryProducts(s.skus,s.observations,context.catalogProducts||[]):[];
     const seen=new Set();
     const rows=p.rows.map(pRow=>{
       const skuId=skuExists(s,pRow.skuId);
       if(seen.has(skuId))throw fail(400,'同一款库存不能在本次提交中重复');
       seen.add(skuId);
-      return {...stamp({},user,now),skuId,date:day,available:number(pRow.available,'库存数量'),kind:'weekly',source:text(p.source,2000)||'周六库存记录'};
+      const available=number(pRow.available,'库存数量');
+      const row={...stamp({},user,now),skuId,date:day,available,kind:'weekly',source:text(p.source,2000)||'周六库存记录'};
+      if(countedAt){
+        const members=groups.find(g=>g.members.some(k=>k.id===skuId))?.members.map(k=>k.id)||[skuId];
+        const estimate=inventoryEstimate(s,members,countedAt),comparison=inventoryComparison(estimate,available);
+        row.countedAt=countedAt;
+        row.reconciliation={...comparison,expected:estimate.value,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
+      }
+      return row;
     });
     // Append corrections as new records so both the stock date and entry history survive.
-    s.observations.push(...rows);return rows;
+    s.observations.push(...rows);
+    for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'建议复盘库存情况，出现较大的偏差',quantity:row.reconciliation.difference,status:'待核',detail:`自动估算 ${row.reconciliation.expected} 件，人工盘点 ${row.available} 件，相差 ${row.reconciliation.difference} 件。已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
+    return rows;
   }
   if(action==='event')return appendEvent(s,p,user,now);
   if(action==='reverse') {

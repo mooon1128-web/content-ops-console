@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {shipmentFacts} from './inventory-shipments.js';
 
 export const SALES_COMPONENT_BASIS='components-v1';
 export const defaultShops={'淘宝':'BlueMoon研究所','小红书':'馒头猫线下工作室的店'};
@@ -100,6 +101,7 @@ export function calculateComponentSales(state,job,input){
   }
   for(const row of rows.values())row.net=row.paid-row.refund;
   const usedRules=new Set([...orders.values()].map(o=>o.rule?.id).filter(Boolean));
+  const shipping=shipmentFacts(input.orders.filter(o=>allowed.has(tuple(o.channel,o.shop))&&orders.has(orderKey(o))),rules,exclusions);
   const coverage=input.coverage.map(c=>({channel:c.channel,shop:c.shop,start:day(c.start),end:day(c.end),refundAsOf:day(c.refundAsOf),ordersComplete:c.ordersComplete===true,refundsComplete:c.refundsComplete===true,linksComplete:c.linksComplete===true}));
-  return {rows:[...rows.values()],issues,rowIssues,coverage,exclusions,excludedOrders,excludedRefunds,issueCount,complete:issueCount===0,summary:{orderLines:orders.size,refundLines:refunds.size,duplicateOrders,duplicateRefunds,ignoredRefunds,excludedOrderLines:excludedOrders.length,excludedPlatformUnits:excludedOrders.reduce((n,o)=>n+o.quantity,0),excludedRefundLines:excludedRefunds.length},contributions:[...contributions.values()].filter(c=>job.skuIds.includes(c.skuId)),rulesSnapshot:rules.filter(r=>usedRules.has(r.id)),rulesHash:recipesDigest(state),inputHash:digest({orders:input.orders,refunds:input.refunds,coverage:input.coverage,...(exclusions.length?{exclusions}: {})}),calculationBasis:SALES_COMPONENT_BASIS};
+  return {rows:[...rows.values()],issues,rowIssues,coverage,exclusions,excludedOrders,excludedRefunds,...shipping,issueCount,complete:issueCount===0,summary:{orderLines:orders.size,refundLines:refunds.size,duplicateOrders,duplicateRefunds,ignoredRefunds,excludedOrderLines:excludedOrders.length,excludedPlatformUnits:excludedOrders.reduce((n,o)=>n+o.quantity,0),excludedRefundLines:excludedRefunds.length},contributions:[...contributions.values()].filter(c=>job.skuIds.includes(c.skuId)),rulesSnapshot:rules.filter(r=>usedRules.has(r.id)),rulesHash:recipesDigest(state),inputHash:digest({orders:input.orders,refunds:input.refunds,coverage:input.coverage,...(exclusions.length?{exclusions}: {})}),calculationBasis:SALES_COMPONENT_BASIS};
 }

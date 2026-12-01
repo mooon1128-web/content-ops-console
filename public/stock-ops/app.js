@@ -1,6 +1,6 @@
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
 import {inventoryWeek} from './weekly-stock.js';
-import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-weekly-save-v1';
+import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-inventory-estimate-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment} from './purchasing-ui.js?v=20261201-shipping-progress-v2';
@@ -110,7 +110,7 @@ function overview(){
 }
 function monthly(){renderMonthly({state,filters,$,can,num,button,bind,bindAll,editMonthly,showEditor,csv,sku,openCollections:()=>{tab='collections';render();}});}
 function editMonthly(row={}) {if(!state.skus.length)throw Error('请先建立SKU档案');const key=crypto.randomUUID();showEditor(row.id?'更新月销售':'登记月销售',skuSelect('skuId',row.skuId)+select('channel','销售平台',['淘宝','小红书','线下'],row.channel)+field('month','支付月份',row.month||filters.month,'month')+field('through','销售截止日期',row.through||today(),'date')+field('paid','支付件数',row.paid,'number',false)+field('refund','成功整件退款件数',row.refund,'number',false)+field('payAmount','支付金额（元）',row.payAmount,'number',false)+field('refundAmount','成功退款金额（元）',row.refundAmount,'number',false)+field('refundAsOf','退款核对截止',row.refundAsOf||today(),'date')+area('source','数据来源 / 报表名',row.source)+area('note','备注 / 口径差异',row.note,false),data=>command('monthly',{...data,...(row.id?{id:row.id}:{})},key),'未知留空；明确没有退款才填0。历史月份也可更新后续退款，保留修改记录。');}
-function warehouse(){renderWeeklyStock({state,getState:()=>state,user,$,can,escape,num,textDate,heading,button,table,pill,productCell,skuLabel,csv,command,render,notice,showEditor,select,bindImageFallback});}
+function warehouse(){renderWeeklyStock({state,getState:()=>state,user,$,can,escape,num,textDate,heading,button,table,pill,productCell,skuLabel,csv,command,render,notice,showEditor,select,bindImageFallback,openEvents:()=>{tab='events';render();}});}
 function events(){
   $('#content').innerHTML=heading('库存流水','按实际业务记账。补录早于最新盘点的历史记录时，先列待核，避免重复扣减。',`${button('events-export','导出 CSV')}${can('warehouse')?button('new-event','＋ 登记出入库',true):''}`)+`<div class="card">${table(['发生时间','款式 / 仓库','业务','数量','释放预留','业务编号','来源 / 原因','记录人',''],state.events.slice().sort((a,b)=>b.at.localeCompare(a.at)).map(e=>[textDate(e.at),`${escape(skuLabel(e.skuId))}<small>${escape(e.warehouse)}</small>`,pill(typeNames[e.type]||e.type),num(e.quantity),num(e.released),escape(e.ref),escape(e.note),escape(e.actor.name),can()&&!e.source&&!e.reverses&&!state.events.some(r=>r.reverses===e.id)?`<button data-reverse="${e.id}">冲正</button>`:'']))}</div><p class="hint">销售出库、博主寄样和换货补发，均减少合格实物；如此前已预留，还要填写本次释放的预留数量。预留本身不减少实物。退回待检与验收合格分开记。</p>`;
   bind('new-event',()=>editEvent());bindAll('[data-reverse]',el=>{const key=crypto.randomUUID();showEditor('冲正错误流水',field('at','冲正时间',localNow(),'datetime-local')+area('note','冲正原因'),d=>command('reverse',{...d,eventId:el.dataset.reverse,at:iso(d.at)},key),'保留原流水并添加反向记录；已进入后续盘点基准的流水不直接冲正。')});
