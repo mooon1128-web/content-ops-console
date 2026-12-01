@@ -86,10 +86,20 @@ function apply(s,action,p,user,now,context={}) {
   }
   if(action==='skuPicture'){
     const k=s.skus.find(k=>k.id===skuExists(s,p.skuId));
-    const product=context.catalogProducts?.find(r=>r.id===p.productId&&r.image);
-    if(!product)throw fail(400,'请从已同步的订货商品中选择有图片的款式');
-    const record={...stamp({},user,now),skuId:k.id,previous:k.imageProductId||'',productId:product.id,productName:product.name};
-    k.imageProductId=product.id;k.imageHistory??=[];k.imageHistory.push(record);return record;
+    const mode=p.mode||'catalog';
+    const record={...stamp({},user,now),skuId:k.id,mode,previous:k.imageProductId||'',previousImage:k.imageFile||null};
+    if(mode==='upload'){
+      const f=context.skuImage;
+      if(!f||f.id!==p.imageFile?.id||!/^[a-f0-9-]{36}$/.test(f.id)||!['image/jpeg','image/png','image/webp'].includes(f.mime)||!Number.isSafeInteger(f.bytes)||f.bytes<=0||f.bytes>20*1024*1024)throw fail(400,'商品图片尚未上传完成，请重新选择');
+      k.imageFile={id:f.id,name:f.name,mime:f.mime,bytes:f.bytes};record.imageFile=k.imageFile;
+    }else if(mode==='reset'){
+      delete k.imageFile;delete k.imageProductId;
+    }else if(mode==='catalog'){
+      const product=context.catalogProducts?.find(r=>r.id===p.productId&&r.image);
+      if(!product)throw fail(400,'请从已同步的订货商品中选择有图片的款式');
+      k.imageProductId=product.id;delete k.imageFile;record.productId=product.id;record.productName=product.name;
+    }else throw fail(400,'请选择图片来源');
+    k.imageHistory??=[];k.imageHistory.push(record);return record;
   }
   if(action==='salesRecipe')return addSalesRecipe(s,p,user,now);
   if(action==='sku') {
@@ -226,14 +236,14 @@ function apply(s,action,p,user,now,context={}) {
   }
   throw fail(400,'不支持的操作');
 }
-export function transact(current,command,user,{now=new Date().toISOString(),placements=[],users=[],catalogProducts}={}) {
+export function transact(current,command,user,{now=new Date().toISOString(),placements=[],users=[],catalogProducts,skuImage}={}) {
   authorize(user,command.action);
   const requestId=required(command.requestId,'请求编号');
   const retry=current.requests.find(r=>r.id===requestId);
   const payloadHash=createHash('sha256').update(JSON.stringify({action:command.action,data:command.data})).digest('hex');
   if(retry){if(retry.actor!==user.id||retry.payloadHash!==payloadHash)throw fail(409,'请求编号已用于其他操作');return {state:current,replayed:true};}
   if(command.revision!==current.revision)throw Object.assign(fail(409,'共享数据版本已变化，可能包含前一次提交。当前填写内容已保留，请核对最新记录后重试'),{code:'REVISION_CONFLICT'});
-  const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts});
+  const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts,skuImage});
   next.revision++;next.updatedAt=now;
   next.requests.push({id:requestId,actor:user.id,payloadHash,revision:next.revision});
   next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result});

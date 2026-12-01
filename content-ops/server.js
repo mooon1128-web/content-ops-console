@@ -3,6 +3,7 @@ import { createAccessControl, publicState, scopedWrite, validateRows, makeAudit 
 import { createStockStore } from './stock-store.js';
 import {createPurchaseFiles} from './purchase-files.js';
 import {createShipmentFiles} from './shipment-files.js';
+import {createSkuImageFiles} from './sku-image-files.js';
 import {workspaceView} from './stock-archives.js';
 import { stockView, roleOf, hasStockRole, fail } from './stock-model.js';
 import {createXhsStore,publicXhs} from './xhs-store.js';
@@ -12,7 +13,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261201-weekly-stock-shipment-v1';
+const BUILD_ID='20261201-stock-image-cards-v1';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -806,6 +807,7 @@ const stockStore = createStockStore({file:process.env.STOCK_OPS_DATA || join(dir
 const costFilesDir=process.env.STOCK_OPS_FILES_DIR || join(dirname(process.env.STOCK_OPS_DATA || dataFile),'stock-ops-cost-files');
 const purchaseFiles=createPurchaseFiles({dir:join(costFilesDir,'purchase-contracts'),readState:()=>stockStore.read('workspace')});
 const shipmentFiles=createShipmentFiles({dir:join(costFilesDir,'shipment-proofs'),readState:()=>stockStore.read('workspace')});
+const skuImageFiles=createSkuImageFiles({dir:join(costFilesDir,'sku-images'),readState:()=>stockStore.read('workspace')});
 let stockOptimization={status:'pending'};
 let stockCatalogCache=null;
 const catalogFile=join(dirname(dataFile),'wholesale-catalog-cache.json');
@@ -847,6 +849,7 @@ const server = createServer(async (request, response) => {
       if(roleOf(user)==='none')throw fail(403,'请管理员分配经营协作权限');
       if(url.pathname==='/api/stock-ops/product-catalog'&&request.method==='GET'){send(response,200,await readStockCatalog(url.searchParams.get('refresh')==='1'));return;}
       if(url.pathname==='/api/stock-ops/shipment-proof'){await shipmentFiles.handle(request,response,url,user,send);return;}
+      if(url.pathname==='/api/stock-ops/sku-image'){await skuImageFiles.handle(request,response,url,user,send);return;}
       if(url.pathname==='/api/stock-ops/purchase-contract'){await purchaseFiles.handle(request,response,url,user,send);return;}
       if(url.pathname==='/api/stock-ops/storage'&&request.method==='GET'){
         if(user.role!=='admin')throw fail(403,'仅管理员可查看存储信息');
@@ -897,10 +900,11 @@ const server = createServer(async (request, response) => {
         const command=JSON.parse(await readBody(request));
         if(command.data?.privateDetails!==undefined)await purchaseFiles.validate(user,command.data.privateDetails?.contracts||[]);
         if(command.action==='purchaseShip')await shipmentFiles.validate(user,command.data?.proofs||[]);
-        if(command.action==='skuPicture')await readStockCatalog();
+        const skuImage=command.action==='skuPicture'&&command.data?.mode==='upload'?await skuImageFiles.validate(user,command.data.imageFile):null;
+        if(command.action==='skuPicture'&&(!command.data?.mode||command.data.mode==='catalog'))await readStockCatalog();
         const placements=command.action==='sample'?(await xhsStore.read())?.placements||[]:[];
         const users=command.action==='purchaseComplete'?(await readAccessOnly())._access?.users||[]:[];
-        const result=await stockStore.commit(command,user,{placements,users,catalogProducts:stockCatalogCache?.products});
+        const result=await stockStore.commit(command,user,{placements,users,catalogProducts:stockCatalogCache?.products,skuImage});
         stockLive.publish(result.state.updatedAt);
         if(url.searchParams.get('receipt')==='1')send(response,200,{ok:true,replayed:Boolean(result.replayed),requestId:command.requestId,revision:result.state.revision,updatedAt:result.state.updatedAt});
         else send(response,200,{ok:true,replayed:Boolean(result.replayed),state:stockView(await stockStore.hydrate(result.state),user)});return;

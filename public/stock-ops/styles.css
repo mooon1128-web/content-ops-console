@@ -40,3 +40,15 @@ dialog.purchase-dialog{width:min(1180px,96vw)}.purchase-dialog .wide{min-width:0
 .shipment-gallery{display:flex;flex-wrap:wrap;gap:12px}.shipment-gallery>a,.shipment-gallery>div{display:grid;gap:6px;width:120px;overflow-wrap:anywhere}.shipment-gallery img{width:110px;height:100px;object-fit:contain;border:1px solid var(--line,#dfe5da);border-radius:10px}.shipment-gallery small,.shipment-gallery span{font-size:12px}
 
 .weekly-row-actions{display:flex;gap:8px;margin-top:8px}.weekly-row-actions button{padding:4px 10px;font-size:12px}.text-danger{color:#a53e32}.sku-picture-preview{max-width:240px;max-height:240px;object-fit:contain}
+
+/* Weekly stock: large SKU pictures and per-product history. */
+.inventory-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:22px;margin-top:24px}
+.inventory-product{border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0;background:#fff;display:flex;flex-direction:column}
+.weekly-stock .inventory-photo{display:grid;width:100%;height:260px;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px;background:#f7f8f4}
+.inventory-photo img{object-fit:contain;background:transparent}.inventory-product-body{padding:18px;display:flex;flex-direction:column;flex:1}
+.inventory-product h3{font-size:20px;line-height:1.5;margin:0;overflow-wrap:anywhere}.inventory-series{font-size:14px;color:var(--muted);margin:5px 0 18px;line-height:1.6}
+.inventory-quantity{display:flex;justify-content:space-between;gap:10px;align-items:end}.inventory-quantity label{display:grid;gap:6px;flex:1}.weekly-stock .inventory-quantity .num-input{max-width:140px;font-size:24px;font-weight:700;min-height:54px}.inventory-quantity strong{font-size:28px}
+.inventory-previous,.inventory-entry{font-size:12px;line-height:1.7;color:var(--muted);margin:12px 0 0}.inventory-entry{margin-bottom:16px}.inventory-product .weekly-row-actions{margin-top:auto;flex-wrap:wrap}.inventory-product .weekly-row-actions button{font-size:14px;padding:8px 12px}
+.inventory-detail{width:min(1000px,94vw)}.inventory-detail-top{display:flex;align-items:center;gap:24px;margin:24px 0}.inventory-detail-top img{width:200px;height:200px;object-fit:contain;border:1px solid var(--line);border-radius:12px}.inventory-detail td{white-space:normal}.inventory-detail .weekly-source{min-width:180px;max-width:300px}.inventory-detail table{font-size:14px}.inventory-detail h2{margin:0}
+#sku-picture-preview .sku-picture-preview{width:100%;max-width:420px;max-height:380px;border-radius:12px}#sku-picture-status{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:650px){.inventory-grid{grid-template-columns:1fr}.weekly-stock .inventory-photo{height:300px}.inventory-detail-top{align-items:start;gap:15px}.inventory-detail-top img{width:120px;height:140px}.inventory-detail{padding:20px}}
