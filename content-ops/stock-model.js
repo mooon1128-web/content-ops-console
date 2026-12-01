@@ -7,12 +7,14 @@ import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPON
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
 import {inventoryEstimate,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
+import {applyWholesale,wholesaleView} from './wholesale-orders.js';
 
 export const fail = (status, message) => Object.assign(new Error(message), {status});
 export const roles = ['none','viewer','warehouse','operations','marketing','customer_service','pr','content','pr_service','finance'];
 export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(user.stockRole) ? user.stockRole : 'none';
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
+  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
   observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
@@ -77,6 +79,7 @@ function appendEvent(s,p,user,now,internal=false) {
 }
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
+  if(['wholesaleConfirm','wholesaleShip'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
@@ -279,14 +282,14 @@ function apply(s,action,p,user,now,context={}) {
   }
   throw fail(400,'不支持的操作');
 }
-export function transact(current,command,user,{now=new Date().toISOString(),placements=[],users=[],catalogProducts,skuImage}={}) {
+export function transact(current,command,user,{now=new Date().toISOString(),placements=[],users=[],catalogProducts,skuImage,wholesaleOrder}={}) {
   authorize(user,command.action);
   const requestId=required(command.requestId,'请求编号');
   const retry=current.requests.find(r=>r.id===requestId);
   const payloadHash=createHash('sha256').update(JSON.stringify({action:command.action,data:command.data})).digest('hex');
   if(retry){if(retry.actor!==user.id||retry.payloadHash!==payloadHash)throw fail(409,'请求编号已用于其他操作');return {state:current,replayed:true};}
   if(command.revision!==current.revision)throw Object.assign(fail(409,'共享数据版本已变化，可能包含前一次提交。当前填写内容已保留，请核对最新记录后重试'),{code:'REVISION_CONFLICT'});
-  const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts,skuImage});
+  const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts,skuImage,wholesaleOrder});
   next.revision++;next.updatedAt=now;
   next.requests.push({id:requestId,actor:user.id,payloadHash,revision:next.revision});
   next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result});
@@ -295,6 +298,7 @@ export function transact(current,command,user,{now=new Date().toISOString(),plac
 export function stockView(state,user,now=new Date()) {
   if(roleOf(user)==='none')throw fail(403,'请管理员为你的账号分配经营协作权限');
   const {requests,costWorkbook,purchasePrivate,...visible}=state;
+  visible.wholesaleOrders=wholesaleView(state.wholesaleOrders,roleOf(user));
   const caseAccess=hasStockRole(user,'admin','warehouse','operations','customer_service');
   visible.specialCases=caseAccess?(state.specialCases||[]).map(c=>{
     const summary=specialSummary(c),k=state.skus.find(k=>k.id===c.replacementSkuId);
@@ -304,6 +308,6 @@ export function stockView(state,user,now=new Date()) {
   if(hasStockRole(user,'admin','finance')){visible.costWorkbook=costWorkbook;visible.purchasePrivate=purchasePrivate||{};}
   const week=saturday(now);
   const weekly=weeklyInventory(state,week).current;
-  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen'].includes(a.action))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
+  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen','wholesaleConfirm'].includes(a.action))&&(!a.action.startsWith('wholesale')||hasStockRole(user,'admin','warehouse'))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
   return {...visible,role:roleOf(user),week,balances:state.skus.map(k=>({skuId:k.id,warehouse:k.warehouse,...(balance(state,k.id,k.warehouse)||{}),reported:weekly.has(k.id)||state.snapshots.some(s=>s.skuId===k.id&&s.warehouse===k.warehouse&&chinaDate(s.at)>=week&&chinaDate(s.at)<=chinaDate(now))})),audit};
 }

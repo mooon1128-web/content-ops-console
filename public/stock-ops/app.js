@@ -1,3 +1,4 @@
+import {renderWholesale,renderWholesaleBanner,openWholesaleOrder} from './wholesale-ui.js';
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
 import {inventoryWeek} from './weekly-stock.js';
 import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-inventory-estimate-v1';
@@ -17,13 +18,14 @@ const textDate=v=>v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'
 const today=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
 const localNow=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,16);
 const iso=v=>v?new Date(v+':00+08:00').toISOString():null;
+let wholesaleLinkOpened=false;
 let user=null,state=null,tab='monthly',samples=[],sampleError='',editorHandler=null;
 let catalogStatus='正在读取订货商品名称和图片…',catalogBusy=false;
 let editorBusy=false,costLoading=false;const commandClient=createCommandClient({request,getState:()=>state,refresh,userId:()=>user?.id,storage:globalThis.sessionStorage,progress:message=>{if(editorBusy)$('#form-message').textContent=message;}});const pendingCommands=commandClient.pending;let refreshing=false;const editing=()=>Boolean(document.querySelector('dialog[open]'))||document.activeElement?.matches('input,textarea,select')||document.querySelector('#weekly-form[data-dirty="true"],[data-weekly-select]:checked');
 let filters={month:today().slice(0,7),sku:'',channel:''};
 let sampleFilters={month:today().slice(0,7),mode:'registered',search:'',status:'all'};
 let promotionData={placements:[]},promotionLoading=false,promotionFetchedAt=0;
-const tabs=[['monthly','▤','月度销售'],['purchases','▦','补货与到货'],['warehouse','▥','每周库存'],['samples','✧','推广花销'],['special','▧','售后处理'],['costs','¥','成本资料'],['settings','⚙','协作设置']];
+const tabs=[['monthly','▤','月度销售'],['purchases','▦','补货与到货'],['warehouse','▥','每周库存'],['wholesale','▣','线下批发'],['samples','✧','推广花销'],['special','▧','售后处理'],['costs','¥','成本资料'],['settings','⚙','协作设置']];
 const roleLabels={finance:'财务',pr_service:'PR＋客服',admin:'管理员',warehouse:'仓管',customer_service:'客服',pr:'PR',content:'新媒体运营',operations:'经营数据运营',marketing:'推广查阅（原权限）',viewer:'只读',none:'未分配'};
 const roleTasks={finance:'登记工厂已发货数量与凭证，查看成本、合同、尾款及收退货记录。',pr_service:'负责博主合作与客服售后；库存实际扣减由仓管确认。',customer_service:'登记特殊售后、认领来件、确认处理要求并跟进结案。',warehouse:'确认收件和实际出入库，维护特殊件位置，每周六提交库存。',pr:'查看寄样和可售库存；合作需求继续在博主推广系统登记。',content:'查看各款净销量与库存，结合售后缺货情况安排内容；内容账号沿用原分配。'};
 const typeNames={purchase_hold:'采购瑕疵／待检入库',receipt:'合格采购入库',sale:'销售出库',offline:'线下出库',sample:'博主寄样出库',replacement:'换货／补发出库',reserve:'预留库存',release:'释放预留',return_hold:'退回待检入库',return_good:'退回验收合格',inspect_good:'待检转合格',damage:'合格转坏品',factory_return:'坏品退厂',adjust:'盘点调整',reverse:'冲正'};
@@ -46,7 +48,7 @@ async function syncProductCatalog(force=false){
   finally{catalogBusy=false;if(button)button.disabled=false;if(!editing())render();else if(label)label.textContent=catalogStatus;}
 }
 function updateHandoffNotice(){const el=$('#handoff-inbox');el.hidden=!can('finance');if(el.hidden)return;const unread=handoffInbox(state,user?.id).filter(r=>!r.recipients.find(u=>u.id===user?.id)?.readAt).length;el.textContent='仓库对账资料'+(unread?` · ${unread} 未读`:'');el.classList.toggle('has-unread',unread>0);}
-async function refresh(renderPage=true){const incoming=await request('/api/stock-ops/state?view=workspace');state=acceptNewerState(state,incoming);$('#sync-status').innerHTML=`<i class="live-dot"></i>已同步 · ${state.updatedAt?textDate(state.updatedAt):'尚未登记'}`;updateHandoffNotice();if(renderPage&&!editing())render();}
+async function refresh(renderPage=true){const incoming=await request('/api/stock-ops/state?view=workspace');state=acceptNewerState(state,incoming);$('#sync-status').innerHTML=`<i class="live-dot"></i>已同步 · ${state.updatedAt?textDate(state.updatedAt):'尚未登记'}`;updateHandoffNotice();renderWholesaleBanner(wholesaleApi());if(renderPage&&!editing())render();}
 async function command(action,data,key){
   const result=await commandClient.send(action,data);
   $('#sync-status').textContent='服务器已确认保存';
@@ -54,7 +56,7 @@ async function command(action,data,key){
   catch(error){notice('记录已保存，但列表尚未刷新成功。请点刷新查看，不要重新登记。',true);}
   return result;
 }
-async function activate(){const session=await request('/api/content-ops/session');user=session.user;await refresh(false);$('#login').hidden=true;$('#workspace').hidden=false;$('#identity').innerHTML=`${escape(user.name)}<br>${escape(roleLabels[state.role]||state.role)}`;tab=({pr_service:'special',customer_service:'special',warehouse:'warehouse',finance:'purchases',pr:'samples',content:'monthly'})[state.role]||'monthly';render();void syncProductCatalog();startLiveSync();}
+async function activate(){const session=await request('/api/content-ops/session');user=session.user;await refresh(false);$('#login').hidden=true;$('#workspace').hidden=false;$('#identity').innerHTML=`${escape(user.name)}<br>${escape(roleLabels[state.role]||state.role)}`;tab=({pr_service:'special',customer_service:'special',warehouse:'warehouse',finance:'purchases',pr:'samples',content:'monthly'})[state.role]||'monthly';render();void syncProductCatalog();startLiveSync();const orderId=new URLSearchParams(location.search).get('wholesaleOrder');if(orderId&&!wholesaleLinkOpened){wholesaleLinkOpened=true;tab='wholesale';render();void openWholesaleOrder(wholesaleApi(),orderId);}}
 $('#login-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{await request('/api/content-ops/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});e.target.reset();await activate();}catch(err){$('#login-message').textContent=err.message}finally{b.disabled=false}};
 $('#logout').onclick=async()=>{await request('/api/content-ops/logout',{method:'POST',body:'{}'});location.reload()};
 $('#refresh').onclick=()=>refresh().catch(e=>notice(e.message,true));
@@ -82,16 +84,19 @@ const button=(id,label,primary=false)=>`<button type="button" id="${id}" class="
 function bind(id,fn){const el=$('#'+id);if(el)el.onclick=()=>Promise.resolve().then(fn).catch(e=>notice(e.message,true));}
 function bindAll(selector,fn){document.querySelectorAll(selector).forEach(el=>el.onclick=()=>Promise.resolve().then(()=>fn(el)).catch(e=>notice(e.message,true)));}
 function render(){
-  const visibleTabs=tabs.filter(t=>(t[0]!=='costs'||can('finance'))&&(t[0]!=='special'||can('operations','warehouse','customer_service')));
+  const visibleTabs=tabs.filter(t=>(t[0]!=='wholesale'||can('warehouse'))&&(t[0]!=='costs'||can('finance'))&&(t[0]!=='special'||can('operations','warehouse','customer_service')));
   const internalTabs={collections:'月度销售',recipes:'月度销售',erp:'核账工具',events:'核账工具',skus:'商品档案',issues:'待核记录',aftersales:'售后处理'};
   if(!visibleTabs.some(t=>t[0]===tab)&&!internalTabs[tab])tab='monthly';
   $('#nav').innerHTML=visibleTabs.map(([key,symbol,label])=>`<button data-nav="${key}" class="${(tab===key||(['collections','recipes'].includes(tab)&&key==='monthly'))?'active':''}"><span class="nav-symbol">${symbol}</span>${label}</button>`).join('');
   bindAll('[data-nav]',el=>{tab=el.dataset.nav;notice('');render()});$('#breadcrumb').textContent=internalTabs[tab]||tabs.find(t=>t[0]===tab)[2];
-  ({monthly,purchases,replenishment,collections,recipes,erp,warehouse,events,samples:renderSamples,special,aftersales,skus,costs,issues,settings})[tab]();
+  ({monthly,wholesale:()=>renderWholesale(wholesaleApi()),purchases,replenishment,collections,recipes,erp,warehouse,events,samples:renderSamples,special,aftersales,skus,costs,issues,settings})[tab]();
   if(roleTasks[state.role])$('#content').insertAdjacentHTML('afterbegin',`<p class="role-guide"><strong>${escape(roleLabels[state.role])}</strong> · ${escape(roleTasks[state.role])}</p>`);
+  renderWholesaleBanner(wholesaleApi());
+  const orderLink=$('#ordering-link');if(orderLink)orderLink.hidden=state.role!=='admin';
   bindImageFallback();
   if(state.demo)$('#content').insertAdjacentHTML('afterbegin','<p class="hint"><strong>演示环境</strong> · 以下均为虚构的测试工单和库存，与真实业务数据隔离。</p>');
 }
+function wholesaleApi(){return {...purchaseApi(),request,notice,skuLabel,openWholesale:()=>{tab='wholesale';render();}};}
 function purchaseApi(){return {state,userId:user?.id,productName:id=>productPresentation(sku(id)).fullName,$,can,heading,button,table,escape,num,pill,bind,bindAll,showEditor,field,area,select,skuSelect,command,localNow,iso,today,sku,render,syncProductCatalog,catalogStatus};}
 function purchases(){renderPurchases(purchaseApi());}
 function replenishment(){renderReplenishment(purchaseApi());}
