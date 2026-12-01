@@ -1,3 +1,4 @@
+import {imageAliasCode} from './product-image-links.js';
 import {wholesaleProducts} from './wholesale-products.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -5,9 +6,10 @@ const aliases={'PUPU-TAIYAKI':'qp-35','PUPU-TOAST-BAG':'qp-43','PUPU-DONUT-BAG':
 const normalize=v=>String(v||'').normalize('NFKC').replace(/\s|[（）()／/·—-]/g,'').toLowerCase();
 let catalog=wholesaleProducts;
 export function setProductCatalog(rows){if(!Array.isArray(rows)||!rows.length)return false;catalog=rows.filter(p=>p?.id&&p?.name).map(p=>({id:String(p.id),code:String(p.code||''),name:String(p.name),image:String(p.image||'')}));return true;}
+export function productCatalog(){return catalog;}
 export function matchedProduct(k={},products=catalog){
   const catalog=products;
-  const explicit=aliases[k.code]||String(k.influencerProductId||'').replace(/^wholesale-/,'');
+  const explicit=k.imageProductId||aliases[k.code]||String(k.influencerProductId||'').replace(/^wholesale-/,'');
   let candidates=catalog.filter(p=>p.id===explicit);
   if(!candidates.length){const codes=new Set([k.code,k.barcode,k.erpBarcode,k.costSkuId?.replace(/^SKU-/,'' )].filter(Boolean));candidates=catalog.filter(p=>p.code&&codes.has(p.code));}
   if(!candidates.length){const names=new Set([k.name,k.erpName,[k.erpName,k.erpSpec].filter(Boolean).join('-')].map(normalize).filter(Boolean));candidates=catalog.filter(p=>names.has(normalize(p.name)));}
@@ -21,6 +23,7 @@ export function matchedProduct(k={},products=catalog){
     const codes=new Set([k.name,k.erpName,[k.erpName,k.erpSpec].filter(Boolean).join('-')].map(n=>verified[normalize(n)]).filter(Boolean));
     candidates=catalog.filter(p=>codes.has(p.code));
   }
+  if(!candidates.length){const code=imageAliasCode(k);if(code)candidates=catalog.filter(p=>p.code===code);}
   return candidates.length===1?candidates[0]:null;
 }
 export function productPresentation(k={},products=catalog){

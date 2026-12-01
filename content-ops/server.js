@@ -2,6 +2,7 @@ import {createStockLive} from './stock-live.js';
 import { createAccessControl, publicState, scopedWrite, validateRows, makeAudit } from "./access.js";
 import { createStockStore } from './stock-store.js';
 import {createPurchaseFiles} from './purchase-files.js';
+import {createShipmentFiles} from './shipment-files.js';
 import {workspaceView} from './stock-archives.js';
 import { stockView, roleOf, hasStockRole, fail } from './stock-model.js';
 import {createXhsStore,publicXhs} from './xhs-store.js';
@@ -11,7 +12,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261129-outreach-mail-v9';
+const BUILD_ID='20261201-weekly-stock-shipment-v1';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -804,6 +805,7 @@ const outreachMail=createOutreachMail({
 const stockStore = createStockStore({file:process.env.STOCK_OPS_DATA || join(dirname(dataFile),'stock-ops-data.json'),remote:hasSupabaseStateStore()?supabaseRequest:null,stateId:process.env.STOCK_OPS_STATE_ID || `${contentOpsStateId}-stock-ops`});
 const costFilesDir=process.env.STOCK_OPS_FILES_DIR || join(dirname(process.env.STOCK_OPS_DATA || dataFile),'stock-ops-cost-files');
 const purchaseFiles=createPurchaseFiles({dir:join(costFilesDir,'purchase-contracts'),readState:()=>stockStore.read('workspace')});
+const shipmentFiles=createShipmentFiles({dir:join(costFilesDir,'shipment-proofs'),readState:()=>stockStore.read('workspace')});
 let stockOptimization={status:'pending'};
 let stockCatalogCache=null;
 const catalogFile=join(dirname(dataFile),'wholesale-catalog-cache.json');
@@ -844,6 +846,7 @@ const server = createServer(async (request, response) => {
       const user=await access.requireUser(request);
       if(roleOf(user)==='none')throw fail(403,'请管理员分配经营协作权限');
       if(url.pathname==='/api/stock-ops/product-catalog'&&request.method==='GET'){send(response,200,await readStockCatalog(url.searchParams.get('refresh')==='1'));return;}
+      if(url.pathname==='/api/stock-ops/shipment-proof'){await shipmentFiles.handle(request,response,url,user,send);return;}
       if(url.pathname==='/api/stock-ops/purchase-contract'){await purchaseFiles.handle(request,response,url,user,send);return;}
       if(url.pathname==='/api/stock-ops/storage'&&request.method==='GET'){
         if(user.role!=='admin')throw fail(403,'仅管理员可查看存储信息');
@@ -893,6 +896,8 @@ const server = createServer(async (request, response) => {
         if(!String(request.headers['content-type']||'').startsWith('application/json'))throw fail(415,'请使用JSON请求');
         const command=JSON.parse(await readBody(request));
         if(command.data?.privateDetails!==undefined)await purchaseFiles.validate(user,command.data.privateDetails?.contracts||[]);
+        if(command.action==='purchaseShip')await shipmentFiles.validate(user,command.data?.proofs||[]);
+        if(command.action==='skuPicture')await readStockCatalog();
         const placements=command.action==='sample'?(await xhsStore.read())?.placements||[]:[];
         const users=command.action==='purchaseComplete'?(await readAccessOnly())._access?.users||[]:[];
         const result=await stockStore.commit(command,user,{placements,users,catalogProducts:stockCatalogCache?.products});

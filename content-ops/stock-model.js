@@ -3,6 +3,7 @@ import { applySpecial, specialSummary } from './special-aftersales.js';
 import { importCatalog } from './catalog-import.js';
 import { applyProcurement } from './procurement.js';
 import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPONENT_BASIS} from './sales-components.js';
+import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
 
 export const fail = (status, message) => Object.assign(new Error(message), {status});
 export const roles = ['none','viewer','warehouse','operations','marketing','customer_service','pr','content','pr_service','finance'];
@@ -10,7 +11,7 @@ export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(u
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
-  observation: ['admin','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
+  observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
   specialCase: ['admin','operations','customer_service','warehouse'], specialPlan: ['admin','operations','customer_service'],
   specialAction: ['admin','warehouse'], specialClose: ['admin','operations','customer_service'],
@@ -19,7 +20,7 @@ const permissions = {
   catalogImport: ['admin'],
   salesRecipe: ['admin','operations'],
   purchaseComplete:['admin','warehouse'],purchaseHandoffRead:['admin','finance'],
-  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
+  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse','finance'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
 };
 export function authorize(user, action) {
   if (!hasStockRole(user,...(permissions[action] || []))) throw fail(403,'当前账号没有此操作权限');
@@ -75,6 +76,21 @@ function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
+  if(action==='weeklyList'){
+    const k=s.skus.find(k=>k.id===skuExists(s,p.skuId));
+    if(typeof p.hidden!=='boolean')throw fail(400,'请明确移除或恢复商品');
+    if(Boolean(k.weeklyHidden)===p.hidden)throw fail(409,p.hidden?'商品已移除':'商品已在库存清单中');
+    const record={...stamp({},user,now),skuId:k.id,hidden:p.hidden};
+    k.weeklyHidden=p.hidden;k.weeklyListHistory??=[];k.weeklyListHistory.push(record);
+    return record;
+  }
+  if(action==='skuPicture'){
+    const k=s.skus.find(k=>k.id===skuExists(s,p.skuId));
+    const product=context.catalogProducts?.find(r=>r.id===p.productId&&r.image);
+    if(!product)throw fail(400,'请从已同步的订货商品中选择有图片的款式');
+    const record={...stamp({},user,now),skuId:k.id,previous:k.imageProductId||'',productId:product.id,productName:product.name};
+    k.imageProductId=product.id;k.imageHistory??=[];k.imageHistory.push(record);return record;
+  }
   if(action==='salesRecipe')return addSalesRecipe(s,p,user,now);
   if(action==='sku') {
     const row={...s.skus.find(k=>k.id===p.id),...stamp(p,user,now),code:required(p.code,'统一SKU编码'),name:required(p.name,'款式名称'),spec:text(p.spec),category:text(p.category),status:['停用','待核'].includes(p.status)?p.status:'在售',warehouse:required(p.warehouse||'主仓','默认仓库'),barcode:text(p.barcode),taobaoItemId:text(p.taobaoItemId),taobaoSkuId:text(p.taobaoSkuId),xhsProductId:text(p.xhsProductId),xhsSkuId:text(p.xhsSkuId),influencerProductId:text(p.influencerProductId),leadDays:number(p.leadDays,'工期',{optional:true}),moq:number(p.moq,'起订量',{optional:true}),note:text(p.note,2000)};
@@ -107,6 +123,21 @@ function apply(s,action,p,user,now,context={}) {
   }
   if(action==='observation') {
     const row={...stamp(p,user,now),skuId:skuExists(s,p.skuId),date:date(p.date),available:number(p.available,'已确认可售库存'),source:required(p.source,'来源及截止说明',2000)};uniqueUpsert(s.observations,row,k=>k.id);return row;
+  }
+  if(action==='weeklyStock') {
+    const day=date(p.date);
+    if(inventoryWeek(day)!==day)throw fail(400,'库存日期请选择周六');
+    if(day>chinaDate(now))throw fail(400,'不能提前记录未来周六的库存');
+    if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)throw fail(400,'请至少填写一款库存数量');
+    const seen=new Set();
+    const rows=p.rows.map(pRow=>{
+      const skuId=skuExists(s,pRow.skuId);
+      if(seen.has(skuId))throw fail(400,'同一款库存不能在本次提交中重复');
+      seen.add(skuId);
+      return {...stamp({},user,now),skuId,date:day,available:number(pRow.available,'库存数量'),kind:'weekly',source:text(p.source,2000)||'周六库存记录'};
+    });
+    // Append corrections as new records so both the stock date and entry history survive.
+    s.observations.push(...rows);return rows;
   }
   if(action==='event')return appendEvent(s,p,user,now);
   if(action==='reverse') {
@@ -219,6 +250,7 @@ export function stockView(state,user,now=new Date()) {
   }):[];
   if(hasStockRole(user,'admin','finance')){visible.costWorkbook=costWorkbook;visible.purchasePrivate=purchasePrivate||{};}
   const week=saturday(now);
+  const weekly=weeklyInventory(state,week).current;
   const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen'].includes(a.action))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
-  return {...visible,role:roleOf(user),week,balances:state.skus.map(k=>({skuId:k.id,warehouse:k.warehouse,...(balance(state,k.id,k.warehouse)||{}),reported:state.snapshots.some(s=>s.skuId===k.id&&s.warehouse===k.warehouse&&chinaDate(s.at)>=week)})),audit};
+  return {...visible,role:roleOf(user),week,balances:state.skus.map(k=>({skuId:k.id,warehouse:k.warehouse,...(balance(state,k.id,k.warehouse)||{}),reported:weekly.has(k.id)||state.snapshots.some(s=>s.skuId===k.id&&s.warehouse===k.warehouse&&chinaDate(s.at)>=week&&chinaDate(s.at)<=chinaDate(now))})),audit};
 }

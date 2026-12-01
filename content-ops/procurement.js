@@ -110,12 +110,19 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
   }
   if(action==='purchaseShip'){
     if(order.status!=='已下单')throw fail(400,'请先确认该批次已经下单');
-    const reference=required(p.reference,'出货单号或物流单号'),at=date(p.at),quantity=number(p.quantity,'本次出货数量'),note=required(p.note,'出货依据',2000);
+    const reference=required(p.reference,'出货单号或物流单号'),at=date(p.at),quantity=number(p.quantity,'本次出货数量');
+    if(!Array.isArray(p.proofs??[])||(p.proofs||[]).length>6)throw fail(400,'每次发货最多上传6张凭证图片');
+    const proofIds=new Set();
+    const proofs=(p.proofs||[]).map(f=>{
+      if(!/^[a-f0-9-]{36}$/.test(f?.id||'')||proofIds.has(f.id)||!['image/jpeg','image/png','image/webp'].includes(f.mime)||!Number.isSafeInteger(f.bytes)||f.bytes<1||f.bytes>10*1024*1024)throw fail(400,'发货凭证资料无效或重复');
+      proofIds.add(f.id);return {id:f.id,name:required(f.name,'凭证名称',200),mime:f.mime,bytes:f.bytes};
+    });
+    const note=proofs.length?String(p.note||'').trim().slice(0,2000):required(p.note,'出货依据（也可上传凭证图片）',2000);
     if(at<order.orderDate||at>chinaDay(now))throw fail(400,'实际出货时间须在下单后且已实际发生');
     order.shipments??=[];
     if(order.shipments.some(r=>r.reference===reference))throw fail(409,'这次出货已经登记');
     if(!quantity||quantity+order.shipments.reduce((n,r)=>n+r.quantity,0)>order.quantity)throw fail(400,'出货数量须大于0且累计不能超过下单数量');
-    const row={...stamp({},user,now),reference,at,quantity,note};order.shipments.push(row);order.updatedAt=now;return row;
+    const row={...stamp({},user,now),reference,at,quantity,note,proofs};order.shipments.push(row);order.updatedAt=now;return row;
   }
   if(action==='purchaseConfirm'){
     if(order.status!=='计划')throw fail(409,'批次已经确认');if(order.orderDate>chinaDay(now))throw fail(400,'未来计划不能标为已下单');order.status='已下单';order.confirmedAt=now;order.confirmation=required(p.note,'工厂下单确认依据',2000);order.updatedAt=now;order.actor=stamp({},user,now).actor;return order;
