@@ -51,3 +51,11 @@ dialog.purchase-dialog{width:min(1180px,96vw)}.purchase-dialog .wide{min-width:0
 .inventory-detail{width:min(1000px,94vw)}.inventory-detail-top{display:flex;align-items:center;gap:24px;margin:24px 0}.inventory-detail-top img{width:200px;height:200px;object-fit:contain;border:1px solid var(--line);border-radius:12px}.inventory-detail td{white-space:normal}.inventory-detail .weekly-source{min-width:180px;max-width:300px}.inventory-detail table{font-size:14px}.inventory-detail h2{margin:0}
 #sku-picture-preview .sku-picture-preview{width:100%;max-width:420px;max-height:380px;border-radius:12px}#sku-picture-status{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:650px){.weekly-stock .inventory-photo{display:grid;width:120px;height:120px}.inventory-detail-top{align-items:start;gap:15px}.inventory-detail-top img{width:120px;height:140px}.inventory-detail{padding:20px}}
+
+/* Recoverable inventory removal, with selection separate from quantity editing. */
+.weekly-stock .weekly-select{display:inline-block;flex:none;width:18px;height:18px;min-height:18px;padding:0;margin:0;accent-color:var(--green);cursor:pointer}
+.weekly-group-select{display:inline-flex;gap:12px;align-items:center;font-size:inherit;font-weight:inherit;color:inherit}
+.weekly-bulk-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#f3f7ee;position:sticky;top:0;z-index:4}
+.weekly-bulk-toolbar label{display:flex;align-items:center;gap:9px}.weekly-bulk-toolbar small{color:var(--muted)}.inventory-product.is-selected td{background:#f0f6e8}
+.weekly-stock .inventory-product-cell{gap:12px}.weekly-delete-preview{max-height:38vh;overflow:auto;padding-left:24px;line-height:1.9}
+.weekly-list-dialog [data-message]{color:var(--rose);white-space:pre-wrap}.weekly-removed-list{max-height:55vh;overflow:auto}.weekly-removed-list>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.weekly-removed-list small{display:block;color:var(--muted);margin-top:5px}

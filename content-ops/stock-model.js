@@ -79,6 +79,17 @@ function apply(s,action,p,user,now,context={}) {
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
+    if(p.rows!==undefined){
+      if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)throw fail(400,'请选择 1 至 1000 款商品');
+      if(typeof p.hidden!=='boolean')throw fail(400,'请明确移除或恢复商品');
+      const seen=new Set();
+      for(const row of p.rows){
+        if(!row||typeof row.skuId!=='string'||seen.has(row.skuId))throw fail(400,'选择的商品无效或重复');
+        seen.add(row.skuId);
+      }
+      // transact works on a clone: validation failure rolls back the entire batch.
+      return p.rows.map(row=>apply(s,'weeklyList',{skuId:row.skuId,productId:row.productId,hidden:p.hidden},user,now,context));
+    }
     const k=s.skus.find(k=>k.id===skuExists(s,p.skuId));
     if(typeof p.hidden!=='boolean')throw fail(400,'请明确移除或恢复商品');
     if(Boolean(k.weeklyHidden)===p.hidden)throw fail(409,p.hidden?'商品已移除':'商品已在库存清单中');

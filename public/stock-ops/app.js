@@ -1,5 +1,5 @@
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
-import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-catalog-inventory-v3';
+import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-weekly-bulk-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment} from './purchasing-ui.js?v=20261201-shipping-progress-v2';
@@ -18,7 +18,7 @@ const localNow=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,16);
 const iso=v=>v?new Date(v+':00+08:00').toISOString():null;
 let user=null,state=null,tab='monthly',samples=[],sampleError='',editorHandler=null;
 let catalogStatus='正在读取订货商品名称和图片…',catalogBusy=false;
-let editorBusy=false,costLoading=false;const commandClient=createCommandClient({request,getState:()=>state,refresh,userId:()=>user?.id,storage:globalThis.sessionStorage,progress:message=>{if(editorBusy)$('#form-message').textContent=message;}});const pendingCommands=commandClient.pending;let refreshing=false;const editing=()=>Boolean(document.querySelector('dialog[open]'))||document.activeElement?.matches('input,textarea,select')||document.querySelector('#weekly-form[data-dirty="true"]');
+let editorBusy=false,costLoading=false;const commandClient=createCommandClient({request,getState:()=>state,refresh,userId:()=>user?.id,storage:globalThis.sessionStorage,progress:message=>{if(editorBusy)$('#form-message').textContent=message;}});const pendingCommands=commandClient.pending;let refreshing=false;const editing=()=>Boolean(document.querySelector('dialog[open]'))||document.activeElement?.matches('input,textarea,select')||document.querySelector('#weekly-form[data-dirty="true"],[data-weekly-select]:checked');
 let filters={month:today().slice(0,7),sku:'',channel:''};
 let sampleFilters={month:today().slice(0,7),mode:'registered',search:'',status:'all'};
 let promotionData={placements:[]},promotionLoading=false,promotionFetchedAt=0;

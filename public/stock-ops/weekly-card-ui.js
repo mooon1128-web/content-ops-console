@@ -5,6 +5,7 @@ import {inventoryRecords} from './weekly-stock.js';
 export function weeklyRow(k,record,old,{escape,editable,num,pill,textDate,product,conflict=false}){
   const p=productPresentation(k),title=p.spec||p.name,series=p.spec?p.name:k.category||'';
   return `<tr class="inventory-product" data-weekly-row="${escape(k.id)}"><td><div class="inventory-product-cell">
+    ${editable?`<input type="checkbox" class="weekly-select" data-weekly-select="${escape(k.id)}" aria-label="选择${escape(p.fullName)}">`:''}
     <button type="button" class="inventory-photo product-photo" data-weekly-detail="${escape(k.id)}" aria-label="查看${escape(title)}库存详情">${p.image?`<img src="${escape(p.image)}" alt="${escape(p.fullName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'<span>待配图</span>'}</button>
     <div><h3>${escape(title)}</h3><p class="inventory-series">${escape(series)}</p><small class="inventory-code">${escape(product?.code||k.code||'')}</small></div></div></td>
     <td><div class="inventory-quantity">${editable?`<input class="num-input" type="number" min="0" max="1000000000" step="1" name="stock:${escape(k.id)}" aria-label="${escape(p.fullName)}库存数量" value="${record?.available??''}" placeholder="待填">`:`<strong>${num(record?.available)}</strong>`}${pill(record?'已记录':'待记录',record?'':'warn')}${conflict?'<small class="text-danger">历史数量有差异，请查看详情核对</small>':''}</div></td>
