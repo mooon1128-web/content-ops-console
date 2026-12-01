@@ -1,5 +1,6 @@
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
-import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-weekly-bulk-v1';
+import {inventoryWeek} from './weekly-stock.js';
+import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-weekly-pictures-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment} from './purchasing-ui.js?v=20261201-shipping-progress-v2';
@@ -216,7 +217,7 @@ let lastRenderedDay=today();
 async function pollShared(){
  if(!user||!state||refreshing||document.hidden||pendingCommands.size)return;
  refreshing=true;
- try{const v=await request('/api/stock-ops/version');if(v.updatedAt!==state.updatedAt&&!pendingCommands.size)await refresh();else if(!pendingCommands.size)$('#sync-status').innerHTML=`<i class="live-dot"></i>已同步 · ${state.updatedAt?textDate(state.updatedAt):'尚未登记'}`;if(lastRenderedDay!==today()&&!editing()){lastRenderedDay=today();render();}}
+ try{const v=await request('/api/stock-ops/version');if((v.updatedAt!==state.updatedAt||state.week!==inventoryWeek(today()))&&!pendingCommands.size)await refresh();else if(!pendingCommands.size)$('#sync-status').innerHTML=`<i class="live-dot"></i>已同步 · ${state.updatedAt?textDate(state.updatedAt):'尚未登记'}`;if(lastRenderedDay!==today()&&!editing()){lastRenderedDay=today();render();}}
  catch(e){$('#sync-status').textContent='连接未完成，显示最近确认数据；'+e.message;}
  finally{refreshing=false;}
  if(tab==='samples'&&!promotionLoading){try{const v=await request('/api/stock-ops/promotions/version');if(v.updatedAt!==promotionData.updatedAt||Date.now()-promotionFetchedAt>=60000)await loadSamples();}catch(e){const label=$('#promotion-sync-status');if(label)label.textContent='推广同步暂未完成，保留最近确认数据：'+e.message;}}

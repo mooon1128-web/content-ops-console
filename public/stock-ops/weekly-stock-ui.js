@@ -22,10 +22,11 @@ export function renderWeeklyStock(api) {
   const groups=inventoryGroups(active);
   const rows=groups.map(g=>`<tbody data-inventory-group><tr class="inventory-group-heading"><th colspan="5" scope="rowgroup">${editable?`<label class="weekly-group-select"><input type="checkbox" class="weekly-select" data-weekly-group-select aria-label="选择${escape(g.name)}分类">${escape(g.name)}</label>`:escape(g.name)}<small>${g.rows.length} 款</small></th></tr>${g.rows.map(k=>weeklyRow(k,displayed.get(k.id),prior.get(k.id),{escape,editable,num,pill,textDate,product:bySku.get(k.id).product,conflict:conflicts.has(k.id)})).join('')}</tbody>`).join('');
   const shownHistory = history.filter(r => allHistory || inventoryWeek(r.date) === week);
-  $('#content').innerHTML = heading('每周库存记录', '每周六记录一次库存数量，按库存日期归档；录入时间和填写人自动保存。', (editable?button('weekly-removed',`已移除商品（${removed.length}）`):'')+button('weekly-export', '导出库存记录 CSV')) + `
+  $('#content').innerHTML = heading('每周库存记录', '每周六记录一次，保存后记下录入时间和填写人；可以补录或修改，历次记录在详情中保留。', (editable?button('weekly-removed',`已移除商品（${removed.length}）`):'')+button('weekly-export', '导出库存记录 CSV')) + `
     <div class="weekly-toolbar"><label>库存日期（周六）<input id="inventory-week" type="date" min="1970-01-03" step="7" max="${escape(state.week)}" value="${escape(week)}" required></label>
     <label class="weekly-search">查找商品<input id="weekly-search" type="search" placeholder="名称、款式或 SKU"></label>
-    <div class="weekly-summary"><strong>${recorded}</strong> 款已记录 · ${active.length - recorded} 款待记录<small>所选周六：${escape(week)}</small></div></div>
+    <div class="weekly-summary"><strong>${recorded}</strong> 款已记录 · ${active.length - recorded} 款待记录<small>所选周六：${escape(week)}${week!==state.week?'（历史周）':''}</small></div></div>
+    <p class="hint">每周六进入新一周，上次已保存的数量显示在“上次库存”，本周留空待填，不会自动记为 0。选择历史日期可补录或修改；正在填写的内容不会因换周而清空。</p>
     <form id="weekly-form" class="card weekly-stock"><div class="section-heading"><h2>${escape(week)} 库存</h2><span>一款一个数量 · 0 表示已确认无库存</span></div>
     ${editable?`<div class="weekly-bulk-toolbar"><label><input id="weekly-select-all" class="weekly-select" type="checkbox">全选当前筛选结果</label><span id="weekly-selection-count" aria-live="polite">已选择 0 款</span><button type="button" id="weekly-clear-selection">取消选择</button><button type="button" id="weekly-bulk-remove" class="text-danger" disabled>批量删除</button><small>删除后可在“已移除商品”恢复</small></div>`:''}
     <div class="table-wrap"><table class="inventory-table"><colgroup><col class="inventory-product-column"><col><col><col><col></colgroup><thead><tr><th>商品 / 系列</th><th>本周库存</th><th>上次库存</th><th>录入时间 / 填写人</th><th>操作</th></tr></thead>${rows}</table></div><p id="weekly-no-results" class="empty" hidden>没有找到对应商品。</p>
@@ -46,7 +47,7 @@ export function renderWeeklyStock(api) {
       e.target.value = week; api.notice('请选择已到达的周六日期。', true); return;
     }
     if (form.dataset.dirty === 'true') {e.target.value = week; api.notice('请先保存当前填写的数量，再切换库存日期。', true); return;}
-    selectedWeek = next; render();
+    selectedWeek = next===state.week?'':next; render();
   };
   $('#weekly-search').oninput = e => {
     const q = e.target.value.trim().toLocaleLowerCase();

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {emptyStock,transact,stockView,balance} from '../content-ops/stock-model.js';
 import {inventoryWeek,weeklyInventory,inventoryChanges} from '../public/stock-ops/weekly-stock.js';
 import {matchedProduct,productPresentation} from '../public/stock-ops/sales-ui.js';
@@ -39,6 +41,18 @@ test('blank and unchanged rows are skipped while explicit zero remains a real in
   assert.deepEqual(inventoryChanges(skus,current,id=>({a:'5',b:'',c:'0'})[id]),[{skuId:'c',available:0}]);
   assert.throws(()=>inventoryChanges(skus,current,()=>''),/请填写/);
   assert.equal(inventoryWeek('2026-12-01'),'2026-11-28');assert.equal(inventoryWeek('2028-01-01'),'2028-01-01');assert.equal(inventoryWeek('2026-02-30'),'');
+});
+test('open page refreshes the Saturday week even without new server revisions, preserving active edits',async()=>{
+  const app=readFileSync(new URL('../public/stock-ops/app.js',import.meta.url),'utf8');
+  const poll=app.slice(app.indexOf('async function pollShared(){'),app.indexOf('\nlet liveSource=null;'));
+  const status={},ctx=vm.createContext({user:{id:'admin'},state:{week:'2026-11-28',updatedAt:'same'},refreshing:false,document:{hidden:false},pendingCommands:new Set(),tab:'warehouse',lastRenderedDay:'2026-12-04',inventoryWeek,dirty:true,refreshes:0,renders:0,today:()=> '2026-12-05',request:async()=>({updatedAt:'same'}),$:()=>status,textDate:String});
+  vm.runInContext('function editing(){return dirty;} async function refresh(){refreshes++;state.week=inventoryWeek(today());if(!editing())render();} function render(){renders++;}'+poll,ctx);
+  await vm.runInContext('pollShared()',ctx);
+  assert.equal(ctx.refreshes,1);assert.equal(ctx.state.week,'2026-12-05');assert.equal(ctx.renders,0);assert.equal(ctx.lastRenderedDay,'2026-12-04');
+  ctx.dirty=false;await vm.runInContext('pollShared()',ctx);
+  assert.equal(ctx.refreshes,1);assert.equal(ctx.renders,1);assert.equal(ctx.lastRenderedDay,'2026-12-05');
+  const saved=run(seed(),'weeklyStock',{date:'2026-11-28',rows:[{skuId:'sku',available:68}]});
+  const next=weeklyInventory(saved,'2026-12-05');assert.equal(next.current.size,0);assert.equal(next.previous.get('sku').available,68);
 });
 test('removing and restoring a SKU changes only the weekly list, preserving stock and purchase history',()=>{
   let s=run(seed(),'weeklyStock',{date:'2026-11-28',rows:[{skuId:'sku',available:68}]},warehouse);

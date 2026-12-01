@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {inventoryGroups} from '../public/stock-ops/inventory-order.js';
+import {inventoryGroups,inventoryCategory} from '../public/stock-ops/inventory-order.js';
 import {setProductCatalog,productCatalog,productCell} from '../public/stock-ops/sales-ui.js';
 import {previousCompleteMonth} from '../public/stock-ops/collection-period.js';
 import {emptyStock,transact} from '../content-ops/stock-model.js';
@@ -12,11 +12,22 @@ test('inventory follows ordering categories and positions; unmatched records sta
   const original=structuredClone(skus),saved=productCatalog();
   try{
     setProductCatalog(products);const groups=inventoryGroups(skus);
-    assert.deepEqual(groups.map(g=>g.name),['玩偶挂件','箱包','待归类 · 杂货']);
+    assert.deepEqual(groups.map(g=>g.name),['玩偶挂件','箱包','文创']);
     assert.deepEqual(groups.map(g=>g.rows.map(k=>k.id)),[['apple1','apple2','chef'],['bag'],['unknown1','unknown2']]);
     assert.deepEqual(skus,original);
     const html=productCell(skus[0]);assert.match(html,/<b>吐司<\/b>/);assert.match(html,/class="product-spec">挎包<\/span>/);
   }finally{setProductCatalog(saved);}
+});
+
+test('paper categories and stacking notes share 手帐; unmatched goods become 文创',()=>{
+  for(const category of ['纸本','A6','B5','mini'])assert.equal(inventoryCategory({category}),'手帐');
+  assert.equal(inventoryCategory({name:'叠叠乐'},{category:'文创'}),'手帐');
+  assert.equal(inventoryCategory({category:'杂货'}),'文创');
+  assert.equal(inventoryCategory({category:'包包'}),'箱包');
+  const products=[{id:'paper',name:'纸本一',category:'纸本'},{id:'stationery',name:'文创一',category:'文创'},{id:'journal',name:'手帐一',category:'手帐'}];
+  const groups=inventoryGroups([{id:'a',imageProductId:'paper'},{id:'b',imageProductId:'stationery'},{id:'c',imageProductId:'journal'},{id:'d',name:'叠叠乐'}],products);
+  assert.deepEqual(groups.map(g=>g.name),['手帐','文创']);
+  assert.deepEqual(groups[0].rows.map(k=>k.id),['a','c','d']);
 });
 
 test('complete month defaults cross year and leap-month boundaries',()=>{

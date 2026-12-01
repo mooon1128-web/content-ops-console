@@ -1,5 +1,5 @@
 import {matchCatalogProduct} from './catalog-match.js';
-import {imageAliasCode} from './product-image-links.js';
+import {imageAliasCode,stampImageReference} from './product-image-links.js';
 import {wholesaleProducts} from './wholesale-products.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,6 +16,7 @@ export function productPresentation(k={},products=catalog){
   let image='';try{if(p?.image){const u=new URL(p.image,'https://pupuhome-wholesale.onrender.com/');if(u.protocol==='https:')image=u.href;}}catch{}
   // Verified against Taobao 777787260621, “月经日 红色”, 2026-12-01.
   if((p?.code||(!k.imageProductId&&imageAliasCode(k)))==='PUPU-065')image='https://gw.alicdn.com/bao/uploaded/i3/2783811840/O1CN018JmNVC1PSlhckDo2P_!!2783811840.jpg_.webp';
+  if(!k.imageProductId&&stampImageReference(k))image=stampImageReference(k).image;
   if(/^[a-f0-9-]{36}$/.test(k.imageFile?.id||''))image='/api/stock-ops/sku-image?id='+encodeURIComponent(k.imageFile.id);
   return {name,spec,image,xc,fullName:[name,spec,xc?'XC档案':''].filter(Boolean).join(' · ')};
 }
