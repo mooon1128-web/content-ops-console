@@ -13,7 +13,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261201-stock-image-cards-v1';
+const BUILD_ID='20261201-inventory-table-v2';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -824,7 +824,7 @@ const readWholesaleCatalog=createCatalogReader({
 async function readStockCatalog(force=false){
   const {rows,data,syncedAt,stale,error}=await readWholesaleCatalog(force);
   // Public catalog fields only. Cost data never enters the stock catalog response.
-  const products=rows.map(p=>({id:String(p.id),code:String(p.code||''),name:String(p.name||''),image:p.image?new URL(p.image,'https://pupuhome-wholesale.onrender.com/').href:''}));
+  const products=rows.map((p,catalogOrder)=>({id:String(p.id),code:String(p.code||''),name:String(p.name||''),category:String(p.category||''),catalogOrder,image:p.image?new URL(p.image,'https://pupuhome-wholesale.onrender.com/').href:''}));
   const result={products,syncedAt,catalogConnected:Boolean(data.connected&&!stale),catalogError:error||''};
   if(data.connected)stockCatalogCache=result;
   return result;

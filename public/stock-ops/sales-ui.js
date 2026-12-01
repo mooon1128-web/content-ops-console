@@ -5,7 +5,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const aliases={'PUPU-TAIYAKI':'qp-35','PUPU-TOAST-BAG':'qp-43','PUPU-DONUT-BAG':'qp-44','PUPU-PENCIL':'qp-34','PUPU-SANFEN-COIN':'qp-37'};
 const normalize=v=>String(v||'').normalize('NFKC').replace(/\s|[（）()／/·—-]/g,'').toLowerCase();
 let catalog=wholesaleProducts;
-export function setProductCatalog(rows){if(!Array.isArray(rows)||!rows.length)return false;catalog=rows.filter(p=>p?.id&&p?.name).map(p=>({id:String(p.id),code:String(p.code||''),name:String(p.name),image:String(p.image||'')}));return true;}
+export function setProductCatalog(rows){if(!Array.isArray(rows)||!rows.length)return false;catalog=rows.filter(p=>p?.id&&p?.name).map((p,i)=>({id:String(p.id),code:String(p.code||''),name:String(p.name),image:String(p.image||''),category:String(p.category||''),catalogOrder:Number.isFinite(p.catalogOrder)?p.catalogOrder:i}));return true;}
 export function productCatalog(){return catalog;}
 export function matchedProduct(k={},products=catalog){
   const catalog=products;
@@ -37,8 +37,8 @@ export function productPresentation(k={},products=catalog){
 }
 export function productImage(k={}){return productPresentation(k).image;}
 export function productCell(k={},subtitle=''){
-  const {name,spec,image,xc,fullName}=productPresentation(k);
-  return `<div class="product-cell"><span class="product-photo">${image?`<img src="${esc(image)}" alt="${esc(fullName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'<span>待配图</span>'}</span><span class="product-copy"><b>${esc(name)}</b>${spec||xc?`<span class="product-spec">${esc(spec)}${xc?' · XC档案':''}</span>`:''}${subtitle?`<small>${esc(subtitle)}</small>`:''}</span></div>`;
+  const {name,spec,image,xc,fullName}=productPresentation(k),title=spec||name,series=spec?name:'';
+  return `<div class="product-cell"><span class="product-photo">${image?`<img src="${esc(image)}" alt="${esc(fullName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'<span>待配图</span>'}</span><span class="product-copy"><b>${esc(title)}</b>${series||xc?`<span class="product-spec">${esc(series)}${xc?' · XC档案':''}</span>`:''}${subtitle?`<small>${esc(subtitle)}</small>`:''}</span></div>`;
 }
 export function bindImageFallback(root=document){root.querySelectorAll('.product-photo img').forEach(img=>img.onerror=()=>{img.parentElement.innerHTML='<span>图片待补</span>';});}
 export function platformLogo(channel){return channel==='淘宝'?'<span class="platform-brand"><span class="platform-logo taobao" role="img" aria-label="淘宝标志">淘</span>淘宝</span>':channel==='小红书'?'<span class="platform-brand"><span class="platform-logo xiaohongshu" role="img" aria-label="小红书标志">小红书</span>小红书</span>':`<span class="platform-brand">${esc(channel)}</span>`;}

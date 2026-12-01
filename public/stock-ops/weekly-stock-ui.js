@@ -1,5 +1,6 @@
 import {inventoryWeek, weeklyInventory, inventoryChanges} from './weekly-stock.js';
-import {weeklyCard,showWeeklyDetails} from './weekly-card-ui.js';
+import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js';
+import {inventoryGroups} from './inventory-order.js';
 import {showSkuPicture} from './sku-picture-ui.js';
 
 let selectedWeek = '', allHistory = false;
@@ -11,14 +12,15 @@ export function renderWeeklyStock(api) {
   const removed = state.skus.filter(k => k.weeklyHidden);
   const editable = can('warehouse', 'operations');
   const recorded = active.filter(k => current.has(k.id)).length;
-  const cards=active.map(k=>weeklyCard(k,current.get(k.id),previous.get(k.id),{escape,editable,num,pill,textDate})).join('');
+  const groups=inventoryGroups(active);
+  const rows=groups.map(g=>`<tbody data-inventory-group><tr class="inventory-group-heading"><th colspan="5" scope="rowgroup">${escape(g.name)}<small>${g.rows.length} 款</small></th></tr>${g.rows.map(k=>weeklyRow(k,current.get(k.id),previous.get(k.id),{escape,editable,num,pill,textDate})).join('')}</tbody>`).join('');
   const shownHistory = history.filter(r => allHistory || inventoryWeek(r.date) === week);
   $('#content').innerHTML = heading('每周库存记录', '每周六记录一次库存数量，按库存日期归档；录入时间和填写人自动保存。', (editable?button('weekly-removed',`已移除商品（${removed.length}）`):'')+button('weekly-export', '导出库存记录 CSV')) + `
     <div class="weekly-toolbar"><label>库存日期（周六）<input id="inventory-week" type="date" min="1970-01-03" step="7" max="${escape(state.week)}" value="${escape(week)}" required></label>
     <label class="weekly-search">查找商品<input id="weekly-search" type="search" placeholder="名称、款式或 SKU"></label>
     <div class="weekly-summary"><strong>${recorded}</strong> 款已记录 · ${active.length - recorded} 款待记录<small>所选周六：${escape(week)}</small></div></div>
     <form id="weekly-form" class="card weekly-stock"><div class="section-heading"><h2>${escape(week)} 库存</h2><span>一款一个数量 · 0 表示已确认无库存</span></div>
-    <div class="inventory-grid">${cards}</div><p id="weekly-no-results" class="empty" hidden>没有找到对应商品。</p>
+    <div class="table-wrap"><table class="inventory-table"><colgroup><col class="inventory-product-column"><col><col><col><col></colgroup><thead><tr><th>商品 / 系列</th><th>本周库存</th><th>上次库存</th><th>录入时间 / 填写人</th><th>操作</th></tr></thead>${rows}</table></div><p id="weekly-no-results" class="empty" hidden>没有找到对应商品。</p>
     ${editable ? '<label class="weekly-note">备注（选填）<textarea name="source" placeholder="例如：仓库周六库存表"></textarea></label><div class="dialog-actions"><button class="primary" type="submit">保存本周库存</button></div><p id="weekly-message" role="alert" class="hint">只保存新增或修改的数量；留空表示尚未记录，历史数据会保留。</p>' : ''}</form>
     <div class="card weekly-stock"><div class="section-heading"><h2>库存历史记录</h2><button id="weekly-history-toggle" type="button">${allHistory ? '只看所选周' : '查看全部历史'}</button></div>
     ${table(['库存日期', '款式', '库存数量', '录入时间（北京时间）', '填写人', '备注 / 来源'], shownHistory.map(r => [escape(r.date), escape(skuLabel(r.skuId)), num(r.available), escape(textDate(r.updatedAt)), escape(r.actor?.name || '未记录'), `<details><summary>查看来源</summary><p class="weekly-source">${escape(r.source)}</p></details>`]), '这一周还没有库存记录。')}</div>`;
@@ -54,10 +56,12 @@ export function renderWeeklyStock(api) {
   };
   $('#weekly-search').oninput = e => {
     const q = e.target.value.trim().toLocaleLowerCase();
-    form.querySelectorAll('[data-weekly-card]').forEach((row, i) => {
-      const k = active[i]; row.hidden = !`${skuLabel(k.id)} ${k.code} ${k.name} ${k.spec || ''} ${k.erpSpec || ''}`.toLocaleLowerCase().includes(q);
+    const byId=new Map(active.map(k=>[k.id,k]));
+    form.querySelectorAll('[data-weekly-row]').forEach(row => {
+      const k = byId.get(row.dataset.weeklyRow); row.hidden = !`${skuLabel(k.id)} ${k.code} ${k.name} ${k.spec || ''} ${k.erpSpec || ''} ${k.category||''}`.toLocaleLowerCase().includes(q);
     });
-    $('#weekly-no-results').hidden=Boolean(form.querySelector('[data-weekly-card]:not([hidden])'));
+    form.querySelectorAll('[data-inventory-group]').forEach(group=>group.hidden=!group.querySelector('[data-weekly-row]:not([hidden])'));
+    $('#weekly-no-results').hidden=Boolean(form.querySelector('[data-weekly-row]:not([hidden])'));
   };
   $('#weekly-history-toggle').onclick = () => {
     if (form.dataset.dirty === 'true') {api.notice('请先保存当前填写的数量，再切换历史视图。', true); return;}

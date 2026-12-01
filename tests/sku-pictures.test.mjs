@@ -10,7 +10,7 @@ import {createStockStore} from '../content-ops/stock-store.js';
 import {createSkuImageFiles} from '../content-ops/sku-image-files.js';
 import {productPresentation,matchedProduct,sortMonthlyGroups,renderMonthly} from '../public/stock-ops/sales-ui.js';
 import {uploadSkuImage,showSkuPicture} from '../public/stock-ops/sku-picture-ui.js';
-import {weeklyCard,showWeeklyDetails} from '../public/stock-ops/weekly-card-ui.js';
+import {weeklyRow,showWeeklyDetails} from '../public/stock-ops/weekly-card-ui.js';
 const warehouse={id:'warehouse',username:'warehouse',role:'employee',stockRole:'warehouse',name:'仓管'},admin={id:'admin',role:'admin'};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aVmQAAAAASUVORK5CYII=','base64');
 const cmd=(s,action,data)=>({action,data,revision:s.revision,requestId:randomUUID()});
@@ -63,11 +63,11 @@ test('failed uploads retain editor selection and never submit an image command',
   await handler({});assert.equal(commands.length,0);assert.equal($('#editor-fields [name="productId"]').required,false);
   $('#sku-picture-reset').onclick();await handler({});assert.deepEqual(commands[0],['skuPicture',{skuId:'sku',mode:'reset',productId:undefined}]);
 });
-test('cards keep zero distinct from missing and put product name before series with a history action',()=>{
+test('table rows keep zero distinct from missing and put product name before series with a history action',()=>{
   const options={escape:String,editable:true,num:String,pill:String,textDate:String};
-  const html=weeklyCard({id:'fish',code:'PUPU-TAIYAKI'},{available:0,date:'2026-11-28',updatedAt:'2026-12-01',actor:{name:'仓管'}},null,options);
+  const html=weeklyRow({id:'fish',code:'PUPU-TAIYAKI'},{available:0,date:'2026-11-28',updatedAt:'2026-12-01',actor:{name:'仓管'}},null,options);
   assert.match(html,/value="0"/);assert.ok(html.indexOf('<h3>稠鱼烧零钱包')<html.indexOf('inventory-series">收纳系列'));assert.match(html,/data-weekly-detail="fish"/);
-  assert.match(weeklyCard({id:'blank',name:'name'},null,null,options),/value="" placeholder="待填"/);
+  assert.match(weeklyRow({id:'blank',name:'name'},null,null,options),/value="" placeholder="待填"/);
 });
 test('monthly dropdown reorders visible rows by platform net and keeps combined column after month',()=>{
   const oldDocument=globalThis.document;globalThis.document={querySelectorAll:()=>[]};

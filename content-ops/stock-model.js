@@ -4,6 +4,7 @@ import { importCatalog } from './catalog-import.js';
 import { applyProcurement } from './procurement.js';
 import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPONENT_BASIS} from './sales-components.js';
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
+import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 
 export const fail = (status, message) => Object.assign(new Error(message), {status});
 export const roles = ['none','viewer','warehouse','operations','marketing','customer_service','pr','content','pr_service','finance'];
@@ -16,7 +17,7 @@ const permissions = {
   specialCase: ['admin','operations','customer_service','warehouse'], specialPlan: ['admin','operations','customer_service'],
   specialAction: ['admin','warehouse'], specialClose: ['admin','operations','customer_service'],
   reverse: ['admin'], import: ['admin'], costArchive: ['admin'], purchasePrivate:['admin'], purchaseSettle:['admin'], purchaseReopen:['admin'],
-  collection: ['admin','operations'], collectionStatus: ['admin','operations'], collectionResult: ['admin','operations'], collectionAccept: ['admin','operations'],
+  collection: ['admin','operations'], collectionUpdate: ['admin','operations'], collectionStatus: ['admin','operations'], collectionResult: ['admin','operations'], collectionAccept: ['admin','operations'],
   catalogImport: ['admin'],
   salesRecipe: ['admin','operations'],
   purchaseComplete:['admin','warehouse'],purchaseHandoffRead:['admin','finance'],
@@ -186,6 +187,16 @@ function apply(s,action,p,user,now,context={}) {
     for(const sheet of p.sheets){if(!sheet.name||names.has(sheet.name)||!Array.isArray(sheet.rows)||sheet.rows.length>10000)throw fail(400,'成本工作表数据不正确');names.add(sheet.name);for(const r of sheet.rows)if(!Number.isInteger(r.row)||r.row<1||!Array.isArray(r.values)||r.values.length>200||r.values.some(v=>v!==null&&!['number','string','boolean'].includes(typeof v)))throw fail(400,'成本单元格格式不正确');}
     s.costWorkbook={...structuredClone(p),importedAt:now,actor:stamp({},user,now).actor};
     return {kind:'costArchive',source:p.source,sheets:p.sheets.map(x=>({name:x.name,rows:x.rows.length}))};
+  }
+  if(action==='collectionUpdate'){
+    const job=s.collections?.find(j=>j.id===p.jobId);if(!job)throw fail(404,'采集任务不存在');
+    if(!canEditCollectionPeriod(job))throw fail(409,'仅尚未开始、没有采集结果的任务可以修改日期；已有结果请另建任务');
+    const start=date(p.start),end=date(p.end),refundAsOf=date(p.refundAsOf);
+    if(!start.endsWith('-01')||end<start||refundAsOf<end||end>chinaDate(now)||refundAsOf>chinaDate(now))throw fail(400,'从月初开始采集；销售截止及退款核对不能晚于今天，退款核对不能早于销售截止');
+    monthsBetween(start,end);
+    const previous={start:job.start,end:job.end,refundAsOf:job.refundAsOf};
+    (job.history??=[]).push({...stamp({},user,now),action:'修改采集日期',previous,next:{start,end,refundAsOf}});
+    Object.assign(job,{start,end,refundAsOf,updatedAt:now,actor:stamp({},user,now).actor});return job;
   }
   if(action==='collection') {
     const start=date(p.start),end=date(p.end),refundAsOf=date(p.refundAsOf);

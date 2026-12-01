@@ -1,15 +1,15 @@
 import {productPresentation} from './sales-ui.js';
 import {inventoryRecords} from './weekly-stock.js';
 
-export function weeklyCard(k,record,old,{escape,editable,num,pill,textDate}){
+export function weeklyRow(k,record,old,{escape,editable,num,pill,textDate}){
   const p=productPresentation(k),title=p.spec||p.name,series=p.spec?p.name:k.category||'';
-  return `<article class="inventory-product" data-weekly-card="${escape(k.id)}">
+  return `<tr class="inventory-product" data-weekly-row="${escape(k.id)}"><td><div class="inventory-product-cell">
     <button type="button" class="inventory-photo product-photo" data-weekly-detail="${escape(k.id)}" aria-label="查看${escape(title)}库存详情">${p.image?`<img src="${escape(p.image)}" alt="${escape(p.fullName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'<span>待配图</span>'}</button>
-    <div class="inventory-product-body"><h3>${escape(title)}</h3><p class="inventory-series">${escape(series)}</p>
-    <div class="inventory-quantity"><label>本周库存${editable?`<input class="num-input" type="number" min="0" max="1000000000" step="1" name="stock:${escape(k.id)}" aria-label="${escape(p.fullName)}库存数量" value="${record?.available??''}" placeholder="待填">`:`<strong>${num(record?.available)}</strong>`}</label>${pill(record?'已记录':'待记录',record?'':'warn')}</div>
-    <p class="inventory-previous">上次库存：${old?`${num(old.available)} 件 · ${escape(old.date)}`:'尚无记录'}</p>
-    <p class="inventory-entry">${record?`${escape(textDate(record.updatedAt))}<br>${escape(record.actor?.name||'未记录')} 录入`:'等待本周六登记'}</p>
-    <div class="weekly-row-actions"><button type="button" data-weekly-detail="${escape(k.id)}">详情</button>${editable?`<button type="button" data-sku-picture="${escape(k.id)}">${p.image?'换图':'补图'}</button><button type="button" class="text-danger" data-weekly-remove="${escape(k.id)}">删除</button>`:''}</div></div></article>`;
+    <div><h3>${escape(title)}</h3><p class="inventory-series">${escape(series)}</p><small class="inventory-code">${escape(k.code||'')}</small></div></div></td>
+    <td><div class="inventory-quantity">${editable?`<input class="num-input" type="number" min="0" max="1000000000" step="1" name="stock:${escape(k.id)}" aria-label="${escape(p.fullName)}库存数量" value="${record?.available??''}" placeholder="待填">`:`<strong>${num(record?.available)}</strong>`}${pill(record?'已记录':'待记录',record?'':'warn')}</div></td>
+    <td class="inventory-previous">${old?`${num(old.available)} 件<small>${escape(old.date)}</small>`:'尚无记录'}</td>
+    <td class="inventory-entry">${record?`${escape(textDate(record.updatedAt))}<small>${escape(record.actor?.name||'未记录')} 录入</small>`:'等待本周六登记'}</td>
+    <td><div class="weekly-row-actions"><button type="button" data-weekly-detail="${escape(k.id)}">详情</button>${editable?`<button type="button" data-sku-picture="${escape(k.id)}">${p.image?'换图':'补图'}</button><button type="button" class="text-danger" data-weekly-remove="${escape(k.id)}">删除</button>`:''}</div></td></tr>`;
 }
 
 // This read-only dialog leaves unsaved quantities in the underlying form intact.
