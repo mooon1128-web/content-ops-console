@@ -47,7 +47,7 @@ export function createStockArchives({file,remote,stateId}) {
     const out={...state,audit:[]};if(state.collections!==undefined)out.collections=[];
     for(const row of state.audit||[])out.audit.push({...row,result:mode==='full'?await expand(row.result):row.result});
     for(const job of state.collections||[]){
-      const j={...job};for(const key of ['results','calculation','monthlyBaseline','resultVersions','previousMonthly'])if(j[key]!==undefined&&(mode!=='workspace'||['results','calculation'].includes(key)))j[key]=await expand(j[key]);
+      const j={...job};for(const key of ['results','calculation','monthlyBaseline','resultVersions','previousMonthly'])if(j[key]!==undefined&&(mode!=='workspace'||['results','calculation'].includes(key)||(key==='previousMonthly'&&j.status==='已入账')))j[key]=await expand(j[key]);
       out.collections.push(j);
     }
     return out;
@@ -62,9 +62,10 @@ export function workspaceView(view){
   out.collections=(view.collections||[]).map(({resultVersions,previousMonthly,monthlyBaseline,...j})=>{
     if(!j.calculation)return j;
     const {rulesSnapshot,excludedOrders,excludedRefunds,...calculation}=j.calculation;
-    // The monthly view only counts observed component contributions, not the
-    // unobserved matrix placeholders. Full staging rows remain in the full API.
+    // Accepted rows include verified zeros; retain their evidence and original
+    // monthly history. Unaccepted staging still exposes only observed components.
     const observed=new Set((calculation.contributions||[]).map(r=>JSON.stringify([r.skuId,r.month,r.channel])));
+    if(j.status==='已入账'&&calculation.complete)return {...j,calculation,previousMonthly:previousMonthly||[],detailDeferred:true};
     return {...j,calculation,results:(j.results||[]).filter(r=>observed.has(JSON.stringify([r.skuId,r.month,r.channel]))),detailDeferred:true};
   });
   return out;
