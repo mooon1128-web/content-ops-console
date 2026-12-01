@@ -1,4 +1,4 @@
-import {renderWholesale,renderWholesaleBanner,openWholesaleOrder} from './wholesale-ui.js?v=20261201-shipping-checkbox-v1';
+import {renderWholesale,renderWholesaleBanner,openWholesaleOrder} from './wholesale-ui.js?v=20261201-wholesale-edit-v1';
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
 import {inventoryWeek} from './weekly-stock.js';
 import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-inventory-estimate-v1';

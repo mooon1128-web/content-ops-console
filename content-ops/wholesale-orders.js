@@ -40,6 +40,35 @@ export function applyWholesale(s,action,p,user,now,h,context){
     s.wholesaleOrders.push(row);return row;
   }
   const order=s.wholesaleOrders.find(o=>o.id===p.orderId);if(!order)throw fail(404,'已收款的批发订单不存在');
+  if(action==='wholesaleShipmentUpdate'){
+    const shipment=order.shipments.find(x=>x.id===p.shipmentId);
+    if(!shipment)throw fail(404,'找不到这次发货记录');
+    if(p.version!==(shipment.version||0))throw fail(409,'这次发货记录已被修改，请重新打开后核对');
+    const reason=required(p.reason,'修改原因',2000),reference=clean(p.reference),warehouse=required(p.warehouse,'发货仓库'),at=instant(p.at);
+    if(at>now||at<order.paidAt)throw fail(400,'实际发货时间须在收款之后、当前时间之前');
+    if(reference&&order.shipments.some(x=>x.id!==shipment.id&&x.reference===reference))throw fail(409,'此物流／出库单号已用于其他发货记录');
+    if(!Array.isArray(p.lines)||p.lines.length>order.lines.length||new Set(p.lines.map(l=>l.lineId)).size!==p.lines.length)throw fail(400,'请核对商品，商品不能重复');
+    const originals=(shipment.eventIds||[]).map(id=>s.events.find(e=>e.id===id));
+    if(originals.length!==shipment.lines.length||originals.some(e=>!e||e.type!=='offline'||e.source?.orderId!==order.id||e.source?.shipmentId!==shipment.id||s.events.some(r=>r.reverses===e.id)))throw fail(409,'发货流水已变化，请刷新后核对');
+    const without=wholesaleSummary(order,s.events.filter(e=>!originals.some(o=>o.id===e.id)));
+    const lines=p.lines.map(entry=>{
+      const line=without.lines.find(l=>l.id===entry.lineId),quantity=number(entry.quantity,'修改后的发货数量');
+      if(!line||quantity<=0||quantity>line.remaining)throw fail(400,'修改后的发货数量须大于0，且连同其他批次不能超过下单数量');
+      return {lineId:line.id,quantity};
+    });
+    const {history:oldHistory=[],...before}=structuredClone(shipment),version=(shipment.version||0)+1;
+    // Correct the original occurrence, not today's stock: later physical counts
+    // remain authoritative. Original movements and every revision stay auditable.
+    for(const original of originals)s.events.push({...original,...stamp({},user,now),at:original.at,type:'reverse',ref:`批发更正:${original.id}`,reverses:original.id,note:reason,quantity:-original.quantity,delta:Object.fromEntries(Object.entries(original.delta).map(([k,v])=>[k,-v]))});
+    const events=lines.map(entry=>{
+      const line=order.lines.find(l=>l.id===entry.lineId);
+      return appendEvent(s,{skuId:line.skuId,type:'offline',quantity:entry.quantity,warehouse,at,ref:`wholesale:${order.sourceOrderId}:${shipment.id}:v${version}:${line.id}`,note:clean(p.note)||`批发发货更正：${reason}`,source:{kind:'wholesale',orderId:order.id,lineId:line.id,shipmentId:shipment.id,reference,version}},user,now,true,{allowBeforeSnapshot:true});
+    });
+    const change={...stamp({},user,now),reason,before};
+    const updated={...shipment,at,warehouse,reference,note:clean(p.note),lines,eventIds:events.map(e=>e.id),version,updatedAt:now,editedBy:change.actor,history:[...oldHistory,change]};
+    order.shipments[order.shipments.findIndex(x=>x.id===shipment.id)]=updated;order.updatedAt=now;
+    return {orderId:order.id,shipment:updated,reason};
+  }
   if(action==='wholesaleShip'){
     const shipmentId=required(p.shipmentId,'本次发货编号'),reference=clean(p.reference);
     if(order.shipments.some(x=>x.id===shipmentId||reference&&x.reference===reference))throw fail(409,'这次发货已经登记，请勿重复扣库存');

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {emptyStock,transact,stockView} from '../content-ops/stock-model.js';
+import {emptyStock,transact,stockView,balance} from '../content-ops/stock-model.js';
 import {createStockStore} from '../content-ops/stock-store.js';
 import {wholesaleQuote} from '../content-ops/wholesale-orders.js';
 import {wholesaleSummary,pendingWholesale} from '../public/stock-ops/wholesale-summary.js';
@@ -77,4 +77,59 @@ test('banner and order rows render actual remaining quantities and clear after f
  renderWholesaleBanner(a);assert.match($('#wholesale-banner').innerHTML,/剩余 <b>10<\/b>/);
  s=run(s,'wholesaleShip',shipment(s,10),warehouse);a.state=s;renderWholesaleBanner(a);assert.equal($('#wholesale-banner').hidden,true);assert.equal($('#wholesale-banner').innerHTML,'');
  renderWholesale(a);assert.match($('#content').innerHTML,/待发货（0）/);assert.match($('#content').innerHTML,/已发完（1）/);
+});
+
+const edit=(s,quantity,overrides={})=>{const o=s.wholesaleOrders[0],x=o.shipments[0];return {orderId:o.id,shipmentId:x.id,version:x.version||0,at:x.at,warehouse:x.warehouse,reference:x.reference,note:x.note,reason:'核对出库单后更正数量',lines:quantity?[{lineId:'0',quantity}]:[],...overrides};};
+test('editing a completed shipment reopens remaining stock, preserves revisions and can correct to zero',()=>{
+ let s=confirm(seed());s=run(s,'wholesaleShip',shipment(s,10));
+ const original=structuredClone(s.wholesaleOrders[0].shipments[0]),d=edit(s,8),c=command(s,'wholesaleShipmentUpdate',d);
+ s=transact(s,c,warehouse,{now}).state;
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).remaining,2);
+ assert.equal(pendingWholesale(s).length,1);assert.equal(inventoryEstimate(s,['s'],now).value,12);
+ const x=s.wholesaleOrders[0].shipments[0];assert.equal(x.version,1);assert.deepEqual(x.history[0].before,original);assert.equal(x.editedBy.id,warehouse.id);
+ assert.equal(transact(s,c,warehouse,{now}).replayed,true);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',d),/已被修改/);
+ s=run(s,'wholesaleShipmentUpdate',edit(s,0));
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).remaining,10);assert.equal(inventoryEstimate(s,['s'],now).value,20);
+ assert.equal(s.wholesaleOrders[0].shipments[0].history[1].before.lines[0].quantity,8);
+ s=run(s,'wholesaleShipmentUpdate',edit(s,3));
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).shipped,3);assert.equal(inventoryEstimate(s,['s'],now).value,17);
+ assert.equal(s.wholesaleOrders[0].shipments[0].history.length,3);
+});
+test('shipment edits respect other batches, permissions and atomic validation',()=>{
+ let s=confirm(seed());s=run(s,'wholesaleShip',shipment(s,4));s=run(s,'wholesaleShip',{...shipment(s,3),reference:'SECOND'});
+ const before=JSON.stringify(s);
+ for(const quantity of [-1,1.5,8])assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,quantity)));
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,5),ops),/权限/);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,5,{reference:'SECOND'})),/其他发货/);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,5,{reason:''})),/修改原因/);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,5,{lines:[{lineId:'0',quantity:5},{lineId:'bad',quantity:1}]})));
+ assert.equal(JSON.stringify(s),before);
+ s=run(s,'wholesaleShipmentUpdate',edit(s,5));
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).remaining,2);
+ assert.equal(s.wholesaleOrders[0].shipments[1].lines[0].quantity,3);
+});
+test('historical shipment corrections preserve later physical counts and respect changed occurrence times',()=>{
+ let s=confirm(seed());s.snapshots=[{id:'initial',skuId:'s',warehouse:'主仓',at:'2026-12-01T08:00:00Z',good:20,reserved:0,hold:0}];
+ s=run(s,'wholesaleShip',shipment(s,10));
+ s.snapshots.push({id:'later',skuId:'s',warehouse:'主仓',at:'2026-12-01T10:30:00Z',good:50,reserved:0,hold:0});
+ s.observations.push({id:'later-count',skuId:'s',date:'2026-12-01',countedAt:'2026-12-01T10:30:00Z',available:50});
+ s=run(s,'wholesaleShipmentUpdate',edit(s,8));
+ assert.equal(balance(s,'s','主仓',now).available,50);assert.equal(inventoryEstimate(s,['s'],now).value,50);
+ assert.equal(balance(s,'s','主仓','2026-12-01T10:10:00Z').available,12);
+ s=run(s,'wholesaleShipmentUpdate',edit(s,8,{at:'2026-12-01T10:45:00Z'}));
+ assert.equal(balance(s,'s','主仓',now).available,42);assert.equal(inventoryEstimate(s,['s'],now).value,42);
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).remaining,2);
+});
+test('invalid corrected movements roll back reversals and a warehouse change only affects the right warehouses',()=>{
+ let s=confirm(seed());s.snapshots=[{id:'a',skuId:'s',warehouse:'主仓',at:'2026-12-01T08:00:00Z',good:20,reserved:0,hold:0},{id:'b',skuId:'s',warehouse:'副仓',at:'2026-12-01T08:00:00Z',good:5,reserved:0,hold:0}];
+ s=run(s,'wholesaleShip',shipment(s,4));
+ s=run(s,'event',{skuId:'s',warehouse:'主仓',type:'sale',quantity:12,at:'2026-12-01T10:10:00Z',ref:'SALE',note:'其他出库'});
+ const before=JSON.stringify(s);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,9)),/负库存/);
+ assert.throws(()=>run(s,'wholesaleShipmentUpdate',edit(s,6,{warehouse:'副仓'})),/负库存/);
+ assert.equal(JSON.stringify(s),before);
+ s=run(s,'wholesaleShipmentUpdate',edit(s,3,{warehouse:'副仓'}));
+ assert.equal(balance(s,'s','主仓',now).available,8);assert.equal(balance(s,'s','副仓',now).available,2);
+ assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).shipped,3);
 });

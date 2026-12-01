@@ -14,7 +14,7 @@ export const roles = ['none','viewer','warehouse','operations','marketing','cust
 export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(user.stockRole) ? user.stockRole : 'none';
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
-  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],
+  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
   observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
@@ -62,7 +62,7 @@ function skuExists(s,id) {if(!s.skus.some(k=>k.id===id))throw fail(400,'SKU不�
 function stamp(p,user,now) {return {id:p.id||randomUUID(),updatedAt:now,actor:{id:user.id,name:user.name,username:user.username}};}
 function uniqueUpsert(rows,row,key) {const index=rows.findIndex(r=>r.id===row.id);if(rows.some(r=>r.id!==row.id&&key(r)===key(row)))throw fail(409,'同一口径已有记录，请编辑原记录');if(index<0)rows.push(row);else rows[index]=row;}
 
-function appendEvent(s,p,user,now,internal=false) {
+function appendEvent(s,p,user,now,internal=false,{allowBeforeSnapshot=false}={}) {
   const type=required(p.type,'流水类型');if(!eventTypes[type]||(!internal&&['sample','replacement','return_good','return_hold','purchase_hold'].includes(type)))throw fail(400,'请从寄样或售后记录确认此类出入库');
   if(type==='adjust'&&user.role!=='admin')throw fail(403,'盘点调整需要管理员核对差额后登记');
   const quantity=number(p.quantity,'数量',{signed:type==='adjust'});if(quantity===0)throw fail(400,'流水数量不能为0');
@@ -72,14 +72,14 @@ function appendEvent(s,p,user,now,internal=false) {
   if(row.at>now)throw fail(400,'尚未发生的出入库不能提前记为实物流水');
   if(s.events.some(e=>e.type===type&&e.skuId===row.skuId&&e.warehouse===row.warehouse&&e.ref===ref&&!s.events.some(r=>r.reverses===e.id)))throw fail(409,'此单据的该SKU已记账，不能重复扣减');
   const latest=s.snapshots.filter(x=>x.skuId===row.skuId&&x.warehouse===row.warehouse).sort((a,b)=>b.at.localeCompare(a.at))[0];
-  if(latest&&row.at<=latest.at)throw fail(409,'这笔流水早于最新盘点截止。请记入待核事项，核对后由管理员处理，避免重复影响基准');
+  if(latest&&row.at<=latest.at&&!(internal&&allowBeforeSnapshot))throw fail(409,'这笔流水早于最新盘点截止。请记入待核事项，核对后由管理员处理，避免重复影响基准');
   const checkTimes=[row.at,...s.events.filter(e=>e.skuId===row.skuId&&e.warehouse===row.warehouse&&e.at>row.at).map(e=>e.at)];
   for(const at of checkTimes){const b=balance(s,row.skuId,row.warehouse,at);if(b){const after={};for(const k of ['good','reserved','hold'])after[k]=b[k]+row.delta[k];if(after.good<0||after.reserved<0||after.hold<0||after.reserved>after.good)throw fail(422,'流水会导致负库存或预留超过合格库存，请核对盘点及预留数量');}}
   s.events.push(row);return row;
 }
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
-  if(['wholesaleConfirm','wholesaleShip'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
+  if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
