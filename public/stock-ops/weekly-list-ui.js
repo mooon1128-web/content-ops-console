@@ -8,6 +8,7 @@ export function weeklyDrafts(form){
 export function restoreWeeklyDrafts(form,drafts){
   for(const draft of drafts){const el=form.elements.namedItem(draft.name);if(el)el.value=draft.value;}
   form.dataset.dirty=String(weeklyDrafts(form).length>0);
+  form.dispatchEvent?.(new Event('input',{bubbles:true}));
 }
 
 export function bindWeeklyList(api,{form,entries,removed}){
