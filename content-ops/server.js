@@ -13,7 +13,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261201-inventory-table-v2';
+const BUILD_ID='20261201-catalog-inventory-v3';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -901,7 +901,7 @@ const server = createServer(async (request, response) => {
         if(command.data?.privateDetails!==undefined)await purchaseFiles.validate(user,command.data.privateDetails?.contracts||[]);
         if(command.action==='purchaseShip')await shipmentFiles.validate(user,command.data?.proofs||[]);
         const skuImage=command.action==='skuPicture'&&command.data?.mode==='upload'?await skuImageFiles.validate(user,command.data.imageFile):null;
-        if(command.action==='skuPicture'&&(!command.data?.mode||command.data.mode==='catalog'))await readStockCatalog();
+        if((command.action==='skuPicture'&&(!command.data?.mode||command.data.mode==='catalog'))||(command.action==='weeklyList'&&command.data?.productId))await readStockCatalog();
         const placements=command.action==='sample'?(await xhsStore.read())?.placements||[]:[];
         const users=command.action==='purchaseComplete'?(await readAccessOnly())._access?.users||[]:[];
         const result=await stockStore.commit(command,user,{placements,users,catalogProducts:stockCatalogCache?.products,skuImage});

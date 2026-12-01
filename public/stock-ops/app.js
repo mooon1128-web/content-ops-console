@@ -1,5 +1,5 @@
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
-import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-inventory-table-v2';
+import {renderWeeklyStock} from './weekly-stock-ui.js?v=20261201-catalog-inventory-v3';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment} from './purchasing-ui.js?v=20261201-shipping-progress-v2';

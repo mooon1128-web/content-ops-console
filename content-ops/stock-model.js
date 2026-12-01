@@ -1,3 +1,4 @@
+import {inventoryProducts} from '../public/stock-ops/inventory-products.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { applySpecial, specialSummary } from './special-aftersales.js';
 import { importCatalog } from './catalog-import.js';
@@ -81,8 +82,14 @@ function apply(s,action,p,user,now,context={}) {
     const k=s.skus.find(k=>k.id===skuExists(s,p.skuId));
     if(typeof p.hidden!=='boolean')throw fail(400,'请明确移除或恢复商品');
     if(Boolean(k.weeklyHidden)===p.hidden)throw fail(409,p.hidden?'商品已移除':'商品已在库存清单中');
-    const record={...stamp({},user,now),skuId:k.id,hidden:p.hidden};
-    k.weeklyHidden=p.hidden;k.weeklyListHistory??=[];k.weeklyListHistory.push(record);
+    let members=[k];
+    if(p.productId){
+      const group=inventoryProducts(s.skus,s.observations,context.catalogProducts||[]).find(g=>g.members.some(m=>m.id===k.id));
+      if(group?.product?.id!==p.productId)throw fail(409,'订货商品对应已变化，请刷新后重试');
+      members=group.members;
+    }
+    const record={...stamp({},user,now),skuId:k.id,skuIds:members.map(m=>m.id),hidden:p.hidden};
+    for(const member of members){member.weeklyHidden=p.hidden;member.weeklyListHistory??=[];member.weeklyListHistory.push({...record,skuId:member.id});}
     return record;
   }
   if(action==='skuPicture'){
