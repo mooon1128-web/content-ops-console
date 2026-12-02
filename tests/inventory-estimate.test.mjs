@@ -65,3 +65,18 @@ test('invalid or future cutoffs and a bad batch do not modify the original inven
  assert.throws(()=>save(s,90,{rows:[{skuId:'a',available:90},{skuId:'missing',available:3}]}));
  assert.deepEqual(s,before);
 });
+
+test('accepted arrivals and later inspection feed the weekly estimate at their actual times; a fresh manual count resets the baseline',()=>{
+ let s=state();const run=(action,data)=>{s=transact(s,{action,data,revision:s.revision,requestId:randomUUID()},admin,{now:end}).state;};
+ run('purchase',{skuId:'a',reference:'TEST-PO',quantity:72,status:'已下单',orderDate:'2026-11-28',expectedShipAt:'2026-11-29',warehouse:'主仓',note:'测试'});
+ const purchaseId=s.purchases[0].id;
+ run('purchaseReceive',{purchaseId,reference:'TEST-IN',at:'2026-11-29T00:00:00Z',good:50,defect:2,pending:20,returnDecision:'待确认',note:'验收'});
+ assert.equal(inventoryEstimate(s,['a'],'2026-11-28T23:59:59Z').value,100);
+ assert.equal(inventoryEstimate(s,['a'],end).value,150);
+ run('purchaseInspect',{purchaseId,receiptId:s.purchaseReceipts[0].id,reference:'TEST-QC',at:'2026-11-30T00:00:00Z',good:18,defect:2,note:'待检验收'});
+ assert.equal(inventoryEstimate(s,['a'],end).value,168);
+ assert.equal(inventoryEstimate(s,['a'],end).totals.inspect_good,18);
+ s=save(s,166);assert.equal(s.observations.at(-1).reconciliation.expected,168);
+ assert.equal(inventoryEstimate(s,['a'],'2026-12-01T10:00:00Z').value,166);
+ assert.equal(inventoryEstimate(s,['a'],'2026-12-01T10:00:00Z').totals.receipt,0);
+});

@@ -1,6 +1,7 @@
 const types={repair:'维修原件寄回',exchange:'换货',reship:'缺件／补发',unknown:'来件待认领'};
 const stages={create:'建立工单',plan:'客服确认方案',receive:'收到特殊件',progress:'仓库进度／移位',ship_repair:'原件寄回',replacement:'新品补发出库',return_good:'旧件验收合格转库',return_hold:'旧件转待检库存',close:'客服结案'};
 let search='',scope='open',selected='';
+export function prepareSpecialBoardView(id=''){search='';scope='open';selected=id;}
 
 export function renderSpecial(ctx) {
   const {state,can,$,escape,num,textDate,today,localNow,iso,skuLabel,sku,heading,button,table,pill,field,area,select,showEditor,command,bind,bindAll,csv}=ctx;

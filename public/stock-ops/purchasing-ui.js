@@ -6,7 +6,8 @@ import {uploadContract} from './reliable-save.js?v=20261123-purchase-reliable-v1
 import {productCell,bindImageFallback,groupSales,salesValue,monthlyReadModel} from './sales-ui.js';
 import {purchaseSummary,shippingSummary,forecastSupply,dayCount,addDays} from './purchasing-math.js';
 import {renderPurchaseBalances} from './purchase-balances-ui.js?v=20261123-balances-v1';
-let purchaseMonth='',forecastSku='',purchaseView='orders';
+let purchaseMonth='',forecastSku='',purchaseView='orders',boardPurchaseId='';
+export function preparePurchaseBoardView(id=''){purchaseMonth='';purchaseView='orders';boardPurchaseId=id;}
 export function renderPurchases(a){
   if(['admin','finance'].includes(a.state.role)&&purchaseView==='balances')return renderPurchaseBalances({...a,onBack:()=>{purchaseView='orders';a.render();}});
   if(purchaseView==='forecast')return renderReplenishment({...a,onBack:()=>{purchaseView='orders';a.render();}});
@@ -102,6 +103,7 @@ export function renderPurchases(a){
     bind('decision-purchase',()=>showEditor('瑕疵品处理',select('returnDecision','处理方式',['待确认','需寄回','留仓处理'],r.returnDecision)+area('note','与工厂确认的处理方式'),d=>command('purchaseDecision',{...d,purchaseId:o.id,receiptId:r.id})));
     bind('return-purchase',()=>{if(r.returnDecision!=='需寄回')throw Error('请先点击“确认瑕疵处理”，选择“需寄回”，保存后再登记实际寄回。');const key=crypto.randomUUID();showEditor('瑕疵品实际寄回',common()+field('trackingNumber','寄回物流单号（选填）','','text',false)+field('quantity','本次实际寄回数量','','number')+area('note','退厂物流或交接依据'),d=>command('purchaseReturn',{...d,purchaseId:o.id,receiptId:r.id,at:iso(d.at)},key),'仅登记已经寄回的瑕疵品；不会减少合格可售库存。');});
   }
+  if(boardPurchaseId){const id=boardPurchaseId;boardPurchaseId='';const order=orders.find(o=>o.id===id);if(order)detail(order);}
 }
 
 export function renderReplenishment(a){

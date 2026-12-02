@@ -1,7 +1,7 @@
 import {inventoryEstimate,inventoryComparison,movementLabels} from './inventory-estimate.js';
 import {inventoryWeek} from './weekly-stock.js';
 
-export const beijingInput=iso=>new Date(Date.parse(iso)+8*3600000).toISOString().slice(0,16);
+export const beijingInput=iso=>new Date(Date.parse(iso)+8*3600000).toISOString().slice(0,19);
 export function bindWeeklyEstimates(api,{form,entries,displayed}){
   const {escape,num,textDate,table,$}=api,field=$('#weekly-counted-at');
   const inputs=new Map([...form.querySelectorAll('input[name^="stock:"]')].map(el=>[el.name.slice(6),el]));
@@ -9,8 +9,10 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
   const comparisons=new Map([...form.querySelectorAll('[data-inventory-comparison]')].map(el=>[el.dataset.inventoryComparison,el]));
   const estimates=new Map();
   function getMetadata(){
-    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(field.value))throw Error('请填写本次盘点截止时间。');
-    const countedAt=new Date(field.value+':00+08:00').toISOString();
+    field.max=beijingInput(new Date().toISOString());
+    if(field.dataset.followNow==='true')field.value=beijingInput(new Date().toISOString());
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(field.value))throw Error('请填写本次盘点截止时间。');
+    const countedAt=new Date(field.value+(field.value.length===16?':00':'')+'+08:00').toISOString();
     if(Date.parse(countedAt)>Date.now())throw Error('盘点截止时间不能晚于现在。');
     if(inventoryWeek(field.value.slice(0,10))!==$('#inventory-week').value)throw Error('盘点截止时间须在所选库存周内。');
     return {countedAt};
@@ -21,7 +23,7 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
     for(const group of entries){
       const id=group.sku.id,e=inventoryEstimate(state,group.members.map(m=>m.id),countedAt);estimates.set(id,e);
       const cell=cells.get(id),input=inputs.get(id),saved=displayed.get(id);
-      if(cell)cell.innerHTML=`<strong class="inventory-estimate-value">${e.value===null?'—':num(e.value)}</strong><small>${e.base?`基准 ${num(e.base.available)} 件 · ${escape(e.base.date)}`:'尚无人工库存基准'}</small><small>线上发货 ${num(-e.totals.sale)} · 批发 ${num(-e.totals.offline)} · 寄样 ${num(-e.totals.sample)}</small><span class="pill ${e.complete?'':'warn'}">${e.complete?'流水已核对':'数据待补／核对'}</span><button type="button" data-estimate-detail="${escape(id)}">计算明细</button>`;
+      if(cell)cell.innerHTML=`<strong class="inventory-estimate-value">${e.value===null?'—':num(e.value)}</strong><small>${e.base?`基准 ${num(e.base.available)} 件 · ${escape(e.base.date)}`:'尚无人工库存基准'}</small><small>合格到货 +${num(e.totals.receipt+e.totals.inspect_good)} · 退货合格 +${num(e.totals.return_good)}</small><small>线上发货 ${num(-e.totals.sale||0)} · 批发 ${num(-e.totals.offline||0)} · 寄样 ${num(-e.totals.sample||0)}</small><span class="pill ${e.complete?'':'warn'}">${e.complete?'流水已核对':'数据待补／核对'}</span><button type="button" data-estimate-detail="${escape(id)}">计算明细</button>`;
       const changed=input&&(input.value!==input.defaultValue||input.validity.badInput);
       const comparison=changed?inventoryComparison(e,input.value):saved?.reconciliation;
       const el=comparisons.get(id);if(el){
@@ -30,12 +32,13 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
       }
     }
   }
-  field.onchange=update;
+  field.onchange=()=>{field.dataset.followNow='false';update();};
+  const timer=setInterval(()=>{if(!form.isConnected){clearInterval(timer);return;}if(field.dataset.followNow==='true')update();},30000);
   form.addEventListener('click',event=>{
     const button=event.target.closest('[data-estimate-detail]');if(!button)return;
     const e=estimates.get(button.dataset.estimateDetail);if(!e)return;
     const dialog=document.createElement('dialog');dialog.className='inventory-detail';
-    dialog.innerHTML=`<div class="section-heading"><h2>自动估算库存</h2><button type="button" data-close>关闭</button></div><p>人工库存基准 − 线上已发货 − 线下批发 − 博主寄样 ＋ 合格入库 ＋ 退货回仓，另计已登记的其他库存变动。</p><p>计算截止：${escape(textDate(e.asOf))}</p><p>基准：${e.base?`${num(e.base.available)} 件 · ${escape(textDate(e.baseAt))}`:'尚未登记'}　估算：${e.value===null?'待建立基准':num(e.value)+' 件'}</p>${e.pending.length?`<div class="hint">${e.pending.map(escape).join('<br>')}<br>只计算已登记的流水，未采集不代表没有出货。退款只有实际合格回仓后才加回。</div>`:''}${table(['变动类型','库存增减'],Object.entries(e.totals).filter(([,v])=>v!==0).map(([k,v])=>[escape(movementLabels[k]),num(v)]),'该期间尚未登记出入库变动。')}${table(['实际发生时间','类型','数量增减','单据'],e.movements.map(m=>[escape(textDate(m.at)),escape(movementLabels[m.type]),num(m.delta),escape(m.ref)]),'暂无流水明细。')}`;
+    dialog.innerHTML=`<div class="section-heading"><h2>自动估算库存</h2><button type="button" data-close>关闭</button></div><p>人工库存基准 − 线上已发货 − 线下批发 − 博主寄样 ＋ 合格入库 ＋ 退货回仓，另计已登记的其他库存变动。</p><p>计算截止：${escape(textDate(e.asOf))}</p><p>基准：${e.base?`${num(e.base.available)} 件 · ${escape(textDate(e.baseAt))}`:'尚未登记'}　估算：${e.value===null?'待建立基准':num(e.value)+' 件'}</p>${e.pending.length?`<div class="hint">${e.pending.map(escape).join('<br>')}<br>只计算已登记的流水，未采集不代表没有出货。退款只有实际合格回仓后才加回。</div>`:''}${table(['变动类型','库存增减'],Object.entries(e.totals).filter(([,v])=>v!==0).map(([k,v])=>[escape(movementLabels[k]),num(v)]),'该期间尚未登记出入库变动。')}${table(['实际发生时间','类型','数量增减','单据'],e.movements.map(m=>[escape(textDate(m.at)),escape(movementLabels[m.type]),num(m.delta),escape(m.note)+(m.ref?'<small>'+escape(m.ref)+'</small>':'')]),'暂无流水明细。')}`;
     document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
   });
   update();return {update,getMetadata};
