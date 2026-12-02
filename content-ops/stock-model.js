@@ -26,7 +26,7 @@ const permissions = {
   catalogImport: ['admin'],
   salesRecipe: ['admin','operations'],
   purchaseComplete:['admin','warehouse'],purchaseHandoffRead:['admin','finance'],
-  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse','finance'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
+  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse','finance'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseReceiptUpdate:['admin','warehouse'],purchaseReceiptDelete:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
 };
 export function authorize(user, action) {
   if (!hasStockRole(user,...(permissions[action] || []))) throw fail(403,'当前账号没有此操作权限');
@@ -81,7 +81,7 @@ function appendEvent(s,p,user,now,internal=false,{allowBeforeSnapshot=false}={})
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
   if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate','wholesaleExtraAdd'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
-  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
+  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
     if(p.rows!==undefined){

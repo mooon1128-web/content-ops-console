@@ -1,3 +1,4 @@
+import {correctPurchaseReceipt} from './purchase-receipt-edit.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
 import {balanceCents,paymentDueDate} from '../public/stock-ops/purchase-balances.js';
 import {reconciliation,reconciliationKey,latestHandoff} from '../public/stock-ops/purchase-reconciliation.js';
@@ -44,6 +45,7 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     s.purchases.push(row);if(p.privateDetails!==undefined)savePrivate(row.id,p.privateDetails);return row;
   }
   const order=s.purchases.find(r=>r.id===p.purchaseId);if(!order)throw fail(404,'补货批次不存在');
+  if(['purchaseReceiptUpdate','purchaseReceiptDelete'].includes(action))return correctPurchaseReceipt(s,action,p,order,user,now,h);
   if(action==='purchaseComplete'){
     if(p.confirmed!==true)throw fail(400,'请确认该批次入库和售后已全部处理完毕');
     const report=reconciliation(s,order.id),reviewKey=reconciliationKey(s,order.id);
@@ -134,7 +136,7 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     if(row.at>now)throw fail(400,'尚未到货不能提前入库');if(chinaDay(row.at)<order.orderDate)throw fail(400,'收货日不能早于下单日');if(!row.good&&!row.defect&&!row.pending)throw fail(400,'请填写实收数量');
     const current=purchaseSummary(order,s.purchaseReceipts,s.purchaseInspections,s.purchaseReturns);
     if(current.received+row.good+row.defect+row.pending>order.quantity&&!p.overReceiptReason?.trim())throw fail(400,'实收超过下单量，请填写超收原因');row.overReceiptReason=p.overReceiptReason||'';
-    const base={skuId:order.skuId,warehouse:order.warehouse,at:row.at,ref:`purchase:${order.id}:${ref}`,note:row.note,source:{kind:'purchase',purchaseId:order.id,receiptId:row.id}};
+    const base={skuId:order.skuId,warehouse:order.warehouse,at:row.at,ref:`purchase:${order.id}:${row.id}:v0:${ref}`,note:row.note,source:{kind:'purchase',purchaseId:order.id,receiptId:row.id}};
     if(row.good)appendEvent(s,{...base,type:'receipt',quantity:row.good},user,now,true);
     if(row.defect+row.pending)appendEvent(s,{...base,type:'purchase_hold',quantity:row.defect+row.pending},user,now,true);
     s.purchaseReceipts.push(row);return row;
