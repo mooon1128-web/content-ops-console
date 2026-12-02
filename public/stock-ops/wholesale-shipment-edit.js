@@ -1,14 +1,15 @@
+import {extrasFirst,wholesaleLineLabel} from './wholesale-display.js?v=20261202-task-board-v1';
 import {wholesaleSummary} from './wholesale-summary.js?v=20261201-order-integration-v2';
 
 const when=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
 const localTime=v=>new Date(Date.parse(v)+8*3600000).toISOString().slice(0,19);
 const iso=v=>new Date(v+'+08:00').toISOString();
-const quantityRows=(order,lines,e)=>lines.length?lines.map(l=>`${e(order.lines.find(r=>r.id===l.lineId)?.name||l.lineId)} × ${l.quantity}`).join('<br>'):'0 件（该次未发）';
+const quantityRows=(order,lines,e)=>lines.length?extrasFirst(lines.map(l=>({...order.lines.find(r=>r.id===l.lineId),...l}))).map(l=>`${wholesaleLineLabel({...l,name:l.name||l.lineId},e)} × ${l.quantity}`).join('<br>'):'0 件（该次未发）';
 
 export function shipAll(a,order){
-  const s=wholesaleSummary(order,a.state.events),lines=s.lines.filter(l=>l.remaining>0),shipmentId=crypto.randomUUID(),e=a.escape;
+  const s=wholesaleSummary(order,a.state.events),lines=extrasFirst(s.lines.filter(l=>l.remaining>0)),shipmentId=crypto.randomUUID(),e=a.escape;
   if(!lines.length)return a.notice('此订单已经全部发完。');
-  a.showEditor('整单全部发出',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p class="wholesale-quick-total">本次发出剩余 <strong>${s.remaining}</strong> 件，共 ${lines.length} 款</p><details><summary>查看本次发货明细</summary>${a.table(['商品','本次发货'],lines.map(l=>[e(l.name),l.remaining]))}</details></div>`+
+  a.showEditor('整单全部发出',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p class="wholesale-quick-total">本次发出剩余 <strong>${s.remaining}</strong> 件，共 ${lines.length} 款</p><details><summary>查看本次发货明细</summary>${a.table(['商品','本次发货'],lines.map(l=>[wholesaleLineLabel(l,e),l.remaining]))}</details></div>`+
     a.field('at','实际发货时间',a.localNow(),'datetime-local')+a.field('warehouse','发货仓库','主仓')+a.field('reference','物流／出库单号（选填）','','text',false,true)+a.area('note','发货备注（选填）','',false),
     d=>a.command('wholesaleShip',{orderId:order.id,shipmentId,at:iso(d.at),warehouse:d.warehouse,reference:d.reference,note:d.note,lines:lines.map(l=>({lineId:l.id,quantity:l.remaining}))}),
     '已自动选中本单所有剩余未发商品，无需逐款勾选或填写数量。确认后计入已发货及库存扣减。');
@@ -27,8 +28,8 @@ export function shipmentHistory(a,order){
 
 export function editWholesaleShipment(a,order,shipment){
   const e=a.escape,summary=wholesaleSummary(order,a.state.events),version=shipment.version||0;
-  const rows=summary.lines.map(l=>({...l,old:shipment.lines.find(x=>x.lineId===l.id)?.quantity||0}));
-  a.showEditor('修改发货记录',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>原发货时间 ${e(when(shipment.at))} · 本次原登记 ${shipment.lines.reduce((n,l)=>n+l.quantity,0)} 件</p>${a.table(['商品','下单','其他批次已发','本次修改为'],rows.map((l,i)=>[e(l.name),l.quantity,l.shipped-l.old,`<input id="wholesale-edit-qty-${i}" name="qty-${e(l.id)}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${l.old}" aria-label="${e(l.name)}本次修改为"><small>本次最多 ${l.remaining+l.old} 件</small>`]))}</div>`+
+  const rows=extrasFirst(summary.lines).map(l=>({...l,old:shipment.lines.find(x=>x.lineId===l.id)?.quantity||0}));
+  a.showEditor('修改发货记录',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>原发货时间 ${e(when(shipment.at))} · 本次原登记 ${shipment.lines.reduce((n,l)=>n+l.quantity,0)} 件</p>${a.table(['商品','下单','其他批次已发','本次修改为'],rows.map((l,i)=>[wholesaleLineLabel(l,e),l.quantity,l.shipped-l.old,`<input id="wholesale-edit-qty-${i}" name="qty-${e(l.id)}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${l.old}" aria-label="${e(l.name)}本次修改为"><small>本次最多 ${l.remaining+l.old} 件</small>`]))}</div>`+
     a.field('at','实际发货时间',localTime(shipment.at),'datetime-local')+a.field('warehouse','发货仓库',shipment.warehouse)+a.field('reference','物流／出库单号（选填）',shipment.reference,'text',false,true)+a.area('note','发货备注（选填）',shipment.note,false)+a.area('reason','修改原因',''),
     d=>a.command('wholesaleShipmentUpdate',{orderId:order.id,shipmentId:shipment.id,version,at:iso(d.at),warehouse:d.warehouse,reference:d.reference,note:d.note,reason:d.reason,lines:rows.filter(l=>d['qty-'+l.id]!==''&&Number(d['qty-'+l.id])!==0).map(l=>({lineId:l.id,quantity:d['qty-'+l.id]}))}),
     '填写这一次实际发货的总数量，不是新增数量。填 0 或留空表示该次未发。保存后重算已发、剩余及库存，其他批次和修改前的记录会保留。');
