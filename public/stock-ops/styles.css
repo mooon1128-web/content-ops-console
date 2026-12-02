@@ -71,3 +71,29 @@ dialog.purchase-dialog{width:min(1180px,96vw)}.purchase-dialog .wide{min-width:0
 .wholesale-quick-total strong{font-size:2rem;color:var(--green)}.wholesale-order-lines{margin-top:24px}.wholesale-order-lines>summary,.wholesale-edit-history>summary{cursor:pointer;color:var(--green);font-weight:700}.wholesale-edit-history{margin-top:10px;white-space:normal;min-width:180px;max-width:400px}.wholesale-edit-history section{padding:12px 0;border-bottom:1px solid var(--line)}
 
 .wholesale-extra-label{color:#b42318;font-weight:700}.wholesale-extra-badge{display:inline-block;background:#b42318;color:#fff;border-radius:4px;padding:2px 6px;font-size:11px;line-height:1.5}.wholesale-extra-label small{color:#b42318}.wholesale-extra-item{background:#fff1ef;border-left:3px solid #b42318;border-radius:4px;padding:7px 10px;margin-bottom:7px;color:#b42318}td:has(.wholesale-extra-label){background:#fff5f3}tr:has(.wholesale-extra-label)>td{background:#fff5f3}tr:hover:has(.wholesale-extra-label)>td{background:#ffebe6}
+
+/* Compact navigation keeps every permitted section and its task count reachable. */
+.sidebar-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
+.sidebar-heading .brand{min-width:0;gap:10px}.sidebar-heading .brand-icon{flex-shrink:0}.brand-copy{white-space:nowrap}
+.sidebar-toggle{display:grid;place-items:center;flex:none;width:28px;height:32px;padding:4px;border-color:#d9e2d2;background:#ffffff80;color:var(--green)}
+.sidebar-toggle:focus-visible{outline:2px solid var(--green)}.sidebar-toggle svg{display:block}.side-link-symbol{display:none}
+.sidebar-collapsed .sidebar-toggle svg{transform:rotate(180deg)}
+@media(min-width:651px){
+  .sidebar-collapsed .sidebar{width:76px;padding:22px 10px 18px}
+  .sidebar-collapsed main{margin-left:76px}
+  .sidebar-collapsed .sidebar-heading{flex-direction:column;gap:14px}
+  .sidebar-collapsed .brand-copy,.sidebar-collapsed .nav-caption,.sidebar-collapsed .nav-label,.sidebar-collapsed .side-link-label,.sidebar-collapsed #identity{display:none}
+  .sidebar-collapsed #nav{margin-top:18px;gap:5px}
+  .sidebar-collapsed #nav button{flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 3px;min-height:44px;text-align:center}
+  .sidebar-collapsed .nav-symbol{width:auto;font-size:21px;line-height:1.1}
+  .sidebar-collapsed .nav-task-count{margin:0;max-width:100%;font-size:10px;padding:2px 5px}
+  .sidebar-collapsed .side-bottom{justify-items:center;gap:10px}
+  .sidebar-collapsed .side-link-symbol{display:grid;place-items:center;min-width:36px;min-height:36px;border:1px solid #d9e2d2;border-radius:9px;background:#ffffff70;font-size:14px;color:var(--green)}
+  .sidebar-collapsed #logout{padding:0}
+}
+@media(max-width:650px){
+  .sidebar-toggle{width:36px;height:36px}
+  .sidebar-toggle svg{transform:rotate(90deg)}
+  .sidebar-collapsed .sidebar-toggle svg{transform:rotate(-90deg)}
+  .sidebar-collapsed #nav,.sidebar-collapsed .side-bottom{display:none}
+}

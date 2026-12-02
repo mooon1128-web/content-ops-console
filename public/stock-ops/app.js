@@ -1,3 +1,4 @@
+import {initSidebar} from './sidebar.js?v=20261202-sidebar-collapse-v1';
 import {visibleWorkspaceTabs,defaultWorkspaceTab,workspaceSection} from './workspace-navigation.js?v=20261202-wholesale-review-access-v1';
 import {warehouseTasks,renderTaskBoard} from './task-board.js?v=20261202-task-board-v1';
 import {renderWholesale,renderWholesaleBanner,openWholesaleOrder,prepareWholesaleBoardView} from './wholesale-ui.js?v=20261202-wholesale-review-access-v1';
@@ -14,6 +15,7 @@ import {renderSpecial,prepareSpecialBoardView} from './special-ui.js?v=20261202-
 import {renderCatalog} from './catalog-ui.js';
 import {renderMonthly,productCell,bindImageFallback,sampleMonthData,productPresentation,setProductCatalog,productCatalog} from './sales-ui.js';
 const $=s=>document.querySelector(s);
+initSidebar();
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>v===null||v===undefined?'<span class="missing">待核</span>':Number(v).toLocaleString('zh-CN');
 const textDate=v=>v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'—';
@@ -89,7 +91,7 @@ function render(){
   const visibleTabs=visibleWorkspaceTabs(state.role),board=['admin','warehouse'].includes(state.role)?warehouseTasks(state,productCatalog(),today()):null;
   const internalTabs={collections:'月度销售',recipes:'月度销售',erp:'核账工具',events:'核账工具',skus:'商品档案',issues:'待核记录',aftersales:'售后处理'};
   if(!visibleTabs.some(t=>t[0]===workspaceSection(tab)))tab=defaultWorkspaceTab(state.role);
-  $('#nav').innerHTML=visibleTabs.map(([key,symbol,label])=>`<button data-nav="${key}" class="${workspaceSection(tab)===key?'active':''}"><span class="nav-symbol">${symbol}</span><span>${label}</span>${board?.counts[key]?`<span class="nav-task-count" aria-label="${board.counts[key]} 项待处理">${board.counts[key]}</span>`:''}</button>`).join('');
+  $('#nav').innerHTML=visibleTabs.map(([key,symbol,label])=>`<button data-nav="${key}" title="${label}${board?.counts[key]?` · ${board.counts[key]} 项待处理`:''}" aria-label="${label}${board?.counts[key]?`，${board.counts[key]} 项待处理`:''}" class="${workspaceSection(tab)===key?'active':''}"><span class="nav-symbol" aria-hidden="true">${symbol}</span><span class="nav-label">${label}</span>${board?.counts[key]?`<span class="nav-task-count" aria-label="${board.counts[key]} 项待处理">${board.counts[key]}</span>`:''}</button>`).join('');
   bindAll('[data-nav]',el=>{tab=el.dataset.nav;notice('');render()});$('#breadcrumb').textContent=internalTabs[tab]||visibleTabs.find(t=>t[0]===workspaceSection(tab))?.[2]||'任务看板';
   ({tasks:()=>renderTaskBoard({$,heading,escape,skuLabel,bindAll,open:openBoardTask},board),monthly,wholesale:()=>renderWholesale(wholesaleApi()),purchases,replenishment,collections,recipes,erp,warehouse,events,samples:renderSamples,special,aftersales,skus,costs,issues,settings})[tab]();
   if(roleTasks[state.role])$('#content').insertAdjacentHTML('afterbegin',`<p class="role-guide"><strong>${escape(roleLabels[state.role])}</strong> · ${escape(roleTasks[state.role])}</p>`);
