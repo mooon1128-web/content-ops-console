@@ -8,13 +8,14 @@ import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js
 import {inventoryEstimate,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 import {applyWholesale,wholesaleView} from './wholesale-orders.js';
+import {wholesaleReviewRoles,canReviewWholesale,canViewWholesale} from '../public/stock-ops/wholesale-access.js';
 
 export const fail = (status, message) => Object.assign(new Error(message), {status});
 export const roles = ['none','viewer','warehouse','operations','marketing','customer_service','pr','content','pr_service','finance'];
 export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(user.stockRole) ? user.stockRole : 'none';
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
-  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],wholesaleExtraAdd:['admin','warehouse'],
+  wholesaleConfirm:wholesaleReviewRoles,wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],wholesaleExtraAdd:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
   observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
@@ -308,6 +309,6 @@ export function stockView(state,user,now=new Date()) {
   if(hasStockRole(user,'admin','finance')){visible.costWorkbook=costWorkbook;visible.purchasePrivate=purchasePrivate||{};}
   const week=saturday(now);
   const weekly=weeklyInventory(state,week).current;
-  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen','wholesaleConfirm'].includes(a.action))&&(!a.action.startsWith('wholesale')||hasStockRole(user,'admin','warehouse'))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
+  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||(a.action==='wholesaleConfirm'&&canReviewWholesale(roleOf(user)))||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen','wholesaleConfirm'].includes(a.action))&&(!a.action.startsWith('wholesale')||canViewWholesale(roleOf(user)))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
   return {...visible,role:roleOf(user),week,balances:state.skus.map(k=>({skuId:k.id,warehouse:k.warehouse,...(balance(state,k.id,k.warehouse)||{}),reported:weekly.has(k.id)||state.snapshots.some(s=>s.skuId===k.id&&s.warehouse===k.warehouse&&chinaDate(s.at)>=week&&chinaDate(s.at)<=chinaDate(now))})),audit};
 }

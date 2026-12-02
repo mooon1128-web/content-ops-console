@@ -10,12 +10,13 @@ import {createXhsStore,publicXhs} from './xhs-store.js';
 import {createMailState,createOutreachMail,recordAcceptedMail} from './outreach-mail.js';
 import {currentWholesaleProducts,catalogCostInfo,createCatalogReader} from './wholesale-catalog.js';
 import {wholesaleQuote} from './wholesale-orders.js';
+import {canReviewWholesale} from '../public/stock-ops/wholesale-access.js';
 import {orderingFulfillment} from './ordering-fulfillment.js';
 import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261202-task-board-v1';
+const BUILD_ID='20261202-wholesale-review-access-v1';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -861,7 +862,7 @@ const server = createServer(async (request, response) => {
       const user=await access.requireUser(request);
       if(roleOf(user)==='none')throw fail(403,'请管理员分配经营协作权限');
       if(url.pathname==='/api/stock-ops/wholesale-orders'&&request.method==='GET'){
-        if(user.role!=='admin')throw fail(403,'只有管理员可以审核订货单及确认收款');
+        if(!canReviewWholesale(roleOf(user)))throw fail(403,'只有管理员或财务可以审核订货单及确认收款');
         send(response,200,{orders:await readWholesaleOrders()});return;
       }
       if(url.pathname==='/api/stock-ops/product-catalog'&&request.method==='GET'){send(response,200,await readStockCatalog(url.searchParams.get('refresh')==='1'));return;}
@@ -923,7 +924,7 @@ const server = createServer(async (request, response) => {
         const users=command.action==='purchaseComplete'?(await readAccessOnly())._access?.users||[]:[];
         let wholesaleOrder;
         if(command.action==='wholesaleConfirm'){
-          if(user.role!=='admin')throw fail(403,'只有管理员可以确认收款');
+          if(!canReviewWholesale(roleOf(user)))throw fail(403,'只有管理员或财务可以确认收款');
           wholesaleOrder=(await readWholesaleOrders()).find(o=>o.sourceOrderId===command.data?.orderId);
           if(!wholesaleOrder)throw fail(404,'订货后台没有找到此订单');
         }

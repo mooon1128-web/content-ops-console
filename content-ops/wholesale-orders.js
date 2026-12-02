@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {inventoryProducts} from '../public/stock-ops/inventory-products.js';
 import {wholesaleSummary} from '../public/stock-ops/wholesale-summary.js';
+import {canReviewWholesale,canViewWholesale} from '../public/stock-ops/wholesale-access.js';
 
 const clean=v=>String(v??'').trim().slice(0,300);
 const money=v=>v!==''&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0?Math.round(Number(v)*100)/100:null;
@@ -94,7 +95,7 @@ export function applyWholesale(s,action,p,user,now,h,context){
   throw fail(400,'不支持的批发操作');
 }
 export function wholesaleView(orders,role){
-  if(!['admin','warehouse'].includes(role))return [];
-  if(role==='admin')return orders||[];
+  if(!canViewWholesale(role))return [];
+  if(canReviewWholesale(role))return orders||[];
   return (orders||[]).map(({totalAmount,payNowAmount,receivedAmount,paymentNote,fingerprint,...o})=>({...o,lines:o.lines.map(({unitPrice,amount,...l})=>l)}));
 }

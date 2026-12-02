@@ -73,9 +73,9 @@ test('warehouse sees fulfillment details without amounts; other roles cannot see
 });
 test('banner and order rows render actual remaining quantities and clear after full shipment',()=>{
  let s=confirm(seed()),nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',hidden:false});return nodes.get(id);};
- const a={state:s,$,can:()=>true,escape:String,bind(){},bindAll(){},openWholesale(){},heading:()=>'',button:(id,label)=>label,table:(head,rows)=>JSON.stringify(rows),pill:String};
+ const a={state:{...s,role:'admin'},$,can:()=>true,escape:String,bind(){},bindAll(){},openWholesale(){},heading:()=>'',button:(id,label)=>label,table:(head,rows)=>JSON.stringify(rows),pill:String};
  renderWholesaleBanner(a);assert.match($('#wholesale-banner').innerHTML,/剩余 <b>10<\/b>/);
- s=run(s,'wholesaleShip',shipment(s,10),warehouse);a.state=s;renderWholesaleBanner(a);assert.equal($('#wholesale-banner').hidden,true);assert.equal($('#wholesale-banner').innerHTML,'');
+ s=run(s,'wholesaleShip',shipment(s,10),warehouse);a.state={...s,role:'admin'};renderWholesaleBanner(a);assert.equal($('#wholesale-banner').hidden,true);assert.equal($('#wholesale-banner').innerHTML,'');
  renderWholesale(a);assert.match($('#content').innerHTML,/待发货（0）/);assert.match($('#content').innerHTML,/已发完（1）/);
 });
 
