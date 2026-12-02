@@ -1,4 +1,4 @@
-import {wholesaleSummary} from './wholesale-summary.js';
+import {wholesaleSummary} from './wholesale-summary.js?v=20261201-order-integration-v2';
 
 const when=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
 const localTime=v=>new Date(Date.parse(v)+8*3600000).toISOString().slice(0,19);

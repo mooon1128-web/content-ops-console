@@ -133,3 +133,14 @@ test('invalid corrected movements roll back reversals and a warehouse change onl
  assert.equal(balance(s,'s','主仓',now).available,8);assert.equal(balance(s,'s','副仓',now).available,2);
  assert.equal(wholesaleSummary(s.wholesaleOrders[0],s.events).shipped,3);
 });
+
+test('packaging extra is a shipment line, never a stock movement, and can be corrected',()=>{
+ let s=confirm(seed());s=run(s,'wholesaleShip',shipment(s,10));const before=s.events.length;
+ s=run(s,'wholesaleExtraAdd',{orderId:s.wholesaleOrders[0].id,name:'包装盒',quantity:20,unit:'个'},warehouse);
+ const extra=s.wholesaleOrders[0].lines.at(-1);assert.equal(extra.kind,'extra');assert.equal(s.events.length,before);assert.equal(pendingWholesale(s)[0].remaining,20);
+ const p={...shipment(s),lines:[{lineId:extra.id,quantity:20}]};s=run(s,'wholesaleShip',p,warehouse);
+ assert.equal(s.events.length,before);assert.equal(pendingWholesale(s).length,0);assert.equal(inventoryEstimate(s,['s'],now).value,10);
+ s=run(s,'wholesaleShipmentUpdate',{...p,version:0,reason:'盒子实际只发18个',lines:[{lineId:extra.id,quantity:18}]},warehouse);
+ assert.equal(s.events.length,before);assert.equal(pendingWholesale(s)[0].remaining,2);assert.equal(inventoryEstimate(s,['s'],now).value,10);
+ assert.throws(()=>run(s,'wholesaleExtraAdd',{orderId:s.wholesaleOrders[0].id,name:'吊牌',quantity:2},ops),/权限/);
+});

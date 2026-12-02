@@ -1,5 +1,5 @@
-import {wholesaleSummary,pendingWholesale} from './wholesale-summary.js';
-import {shipAll,shipmentHistory,editWholesaleShipment} from './wholesale-shipment-edit.js?v=20261201-wholesale-edit-v1';
+import {wholesaleSummary,pendingWholesale} from './wholesale-summary.js?v=20261201-order-integration-v2';
+import {shipAll,shipmentHistory,editWholesaleShipment} from './wholesale-shipment-edit.js?v=20261201-order-integration-v2';
 let sources=[],loading=false,error='',loaded=false,history=false;
 const money=v=>v===null||v===undefined?'待核':Number(v).toLocaleString('zh-CN',{style:'currency',currency:'CNY'});
 const when=v=>v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'—';
@@ -39,7 +39,7 @@ function reviewOrder(a,q){
 function shipping(a,order){
   const {escape:e,showEditor,field,area,table}=a,s=wholesaleSummary(order,a.state.events),shipmentId=crypto.randomUUID();
   const remaining=s.lines.filter(l=>l.remaining>0);
-  showEditor('登记本次发货',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>已发 ${s.shipped} 件 · <strong>剩余 ${s.remaining} 件未发</strong></p><label class="check-label wholesale-ship-all"><input id="wholesale-ship-all" type="checkbox">本单全部发出（剩余 ${s.remaining} 件）</label>${table(['商品','下单','已发','剩余','本次发货'],remaining.map((l,i)=>[e(l.name),l.quantity,l.shipped,`<b>${l.remaining}</b>`,`<div class="wholesale-shipping-quantity"><label class="check-label"><input id="wholesale-ship-all-${i}" type="checkbox" aria-label="${e(l.name)}全部发出">全部发出</label><input id="wholesale-ship-qty-${i}" name="qty-${e(l.id)}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="部分发货填数量" aria-label="${e(l.name)}本次发货数量"></div>`]))}</div>`+
+  showEditor('登记本次发货',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>已发 ${s.shipped} 件 · <strong>剩余 ${s.remaining} 件未发</strong></p><label class="check-label wholesale-ship-all"><input id="wholesale-ship-all" type="checkbox">本单全部发出（剩余 ${s.remaining} 件）</label>${table(['商品','下单','已发','剩余','本次发货'],remaining.map((l,i)=>[e(l.name)+(l.kind==='extra'?'<small>附加项 · 不扣库存</small>':'')+(l.note?`<small>${e(l.note)}</small>`:''),l.quantity,l.shipped,`<b>${l.remaining}</b>`,`<div class="wholesale-shipping-quantity"><label class="check-label"><input id="wholesale-ship-all-${i}" type="checkbox" aria-label="${e(l.name)}全部发出">全部发出</label><input id="wholesale-ship-qty-${i}" name="qty-${e(l.id)}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="部分发货填数量" aria-label="${e(l.name)}本次发货数量"></div>`]))}</div>`+
     field('at','实际发货时间',a.localNow(),'datetime-local')+field('warehouse','发货仓库','主仓')+field('reference','物流／出库单号（选填）','','text',false,true)+area('note','发货备注（选填）','',false),
     d=>a.command('wholesaleShip',{orderId:order.id,shipmentId,at:a.iso(d.at),warehouse:d.warehouse,reference:d.reference,note:d.note,lines:remaining.filter(l=>d['qty-'+l.id]!==''&&Number(d['qty-'+l.id])!==0).map(l=>({lineId:l.id,quantity:d['qty-'+l.id]}))}),
     '整单发完勾选“本单全部发出”，单款发完勾选该款“全部发出”；部分发货填写数量，不发留空。点击“保存本次发货”后生效。');
@@ -61,27 +61,33 @@ function shipping(a,order){
   all.onchange=()=>{rows.forEach(row=>setFull(row,all.checked));updateAll();};
   a.$('#save-editor').textContent='保存本次发货';
 }
+function addExtra(a,order){
+  a.showEditor('添加备注发货项',`<div class="wide"><h3>${a.escape(order.buyerName)} · ${a.escape(order.sourceOrderId)}</h3><p>包装盒、吊牌等附加项会计入待发清单，不扣商品库存。</p></div>`+a.field('name','名称（如包装盒、吊牌）','')+a.field('quantity','数量','','text')+a.field('unit','单位','个')+a.area('note','备注（选填）','',false),d=>a.command('wholesaleExtraAdd',{orderId:order.id,...d}));
+  const input=a.$('#editor-fields input[name="quantity"]');input.inputMode='numeric';input.pattern='[0-9]+';
+  a.$('#save-editor').textContent='添加到发货清单';
+}
 function details(a,order){
   const e=a.escape,s=wholesaleSummary(order,a.state.events);
-  a.showEditor('批发订单详情',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>确认收款：${e(when(order.paidAt))} · ${e(order.actor?.name||order.actor?.username)}</p>${a.state.role==='admin'?`<p>本次实收 ${money(order.receivedAmount)} · 订单总额 ${money(order.totalAmount)}</p>`:''}<p>联系人 ${e(order.contact||'未填写')} · ${e(order.phone||'未填写')}</p><p>${a.pill(s.status)} · 已发 ${s.shipped} · <strong>剩余 ${s.remaining}</strong></p>${s.remaining?'<div class="actions"><button type="button" id="wholesale-detail-ship-all" class="primary">全部发出</button><button type="button" id="wholesale-detail-ship">登记部分发货</button></div>':''}<h3>发货记录</h3><p class="muted">填错时找到对应的一次发货，点击“修改记录”。</p>${shipmentHistory(a,order)}<details class="wholesale-order-lines"><summary>查看订单商品明细（${s.lines.length} 款）</summary>${a.table(['商品','下单','已发','剩余'],s.lines.map(l=>[e(l.name)+`<small>${e(l.code)}</small>`,l.quantity,l.shipped,l.remaining]))}</details></div>`,async()=>{});
+  a.showEditor('批发订单详情',`<div class="wide"><h3>${e(order.buyerName)} · ${e(order.sourceOrderId)}</h3><p>确认收款：${e(when(order.paidAt))} · ${e(order.actor?.name||order.actor?.username)}</p>${a.state.role==='admin'?`<p>本次实收 ${money(order.receivedAmount)} · 订单总额 ${money(order.totalAmount)}</p>`:''}<p>联系人 ${e(order.contact||'未填写')} · ${e(order.phone||'未填写')}</p><p>${a.pill(s.status)} · 已发 ${s.shipped} · <strong>剩余 ${s.remaining}</strong></p>${s.remaining?'<div class="actions"><button type="button" id="wholesale-detail-ship-all" class="primary">全部发出</button><button type="button" id="wholesale-detail-ship">登记部分发货</button></div>':''}<button type="button" id="wholesale-detail-extra">添加备注发货项</button><h3>发货记录</h3><p class="muted">填错时找到对应的一次发货，点击“修改记录”。</p>${shipmentHistory(a,order)}<details class="wholesale-order-lines"><summary>查看订单商品明细（${s.lines.length} 款）</summary>${a.table(['商品','下单','已发','剩余'],s.lines.map(l=>[e(l.name)+`<small>${e(l.code)}</small>`+(l.note?`<small>${e(l.note)}</small>`:''),l.quantity,l.shipped,l.remaining]))}</details></div>`,async()=>{});
   a.$('#save-editor').textContent='关闭';
   a.bind('wholesale-detail-ship-all',()=>shipAll(a,order));
-  a.bind('wholesale-detail-ship',()=>shipping(a,order));
+  a.bind('wholesale-detail-ship',()=>shipping(a,order));a.bind('wholesale-detail-extra',()=>addExtra(a,order));
   a.bindAll('[data-wholesale-edit-shipment]',el=>editWholesaleShipment(a,order,order.shipments.find(x=>x.id===el.dataset.wholesaleEditShipment)));
 }
 function productSummary(a,lines){
-  const list=items=>items.map(l=>`<div>${a.escape(l.name)} × ${l.quantity}</div>`).join('');
+  const list=items=>items.map(l=>`<div>${a.escape(l.name)} × ${l.quantity}${l.kind==='extra'?' <small>附加项 · 不扣库存</small>':''}${l.note?`<small>${a.escape(l.note)}</small>`:''}</div>`).join('');
   return `<div class="wholesale-products">${list(lines.slice(0,5))}${lines.length>5?`<details class="wholesale-product-details"><summary><span class="when-collapsed">展开详情（其余 ${lines.length-5} 款）</span><span class="when-expanded">收起详情</span></summary>${list(lines.slice(5))}</details>`:''}</div>`;
 }
 export function renderWholesale(a){
   const {$,escape:e,table,button,bind,bindAll,state}=a,all=(state.wholesaleOrders||[]).map(o=>wholesaleSummary(o,state.events)),pending=all.filter(r=>r.remaining),finished=all.filter(r=>!r.remaining),rows=history?finished:pending;
   const paidIds=new Set(all.map(r=>r.order.sourceOrderId)),unreviewed=sources.filter(q=>!paidIds.has(q.sourceOrderId));
   $('#content').innerHTML=a.heading('线下批发','确认收款后进入待发货；每次实际发货逐款登记，自动计算剩余数量。',state.role==='admin'?'<a class="pill" href="https://pupuhome-wholesale.onrender.com/admin.html" target="_blank" rel="noopener">打开订货系统</a>':'')+
-    `<div class="actions wholesale-tabs">${button('wholesale-pending',`待发货（${pending.length}）`,!history)}${button('wholesale-history',`已发完（${finished.length}）`,history)}</div><div class="card">${table(['合作商／订单','商品','下单','已发','剩余未发','操作'],rows.map(r=>[`${e(r.order.buyerName)}<small>${e(r.order.sourceOrderId)}</small><small>收款 ${e(when(r.order.paidAt))}</small>`,productSummary(a,r.lines),r.quantity,r.shipped,`<strong class="wholesale-remaining">${r.remaining}</strong><small>${a.pill(r.status)}</small>`,`<div class="actions"><button data-wholesale-details="${e(r.order.id)}">详情／修改</button>${r.remaining?`<button class="primary" data-wholesale-ship="${e(r.order.id)}">登记发货</button><button data-wholesale-ship-all="${e(r.order.id)}">全部发出</button>`:''}</div>`]),history?'暂无已发完订单。':'暂无待发货订单。')}</div>`+
+    `<div class="actions wholesale-tabs">${button('wholesale-pending',`待发货（${pending.length}）`,!history)}${button('wholesale-history',`已发完（${finished.length}）`,history)}</div><div class="card">${table(['合作商／订单','商品','下单','已发','剩余未发','操作'],rows.map(r=>[`${e(r.order.buyerName)}<small>${e(r.order.sourceOrderId)}</small><small>收款 ${e(when(r.order.paidAt))}</small>`,productSummary(a,r.lines),r.quantity,r.shipped,`<strong class="wholesale-remaining">${r.remaining}</strong><small>${a.pill(r.status)}</small>`,`<div class="actions"><button data-wholesale-details="${e(r.order.id)}">详情／修改</button><button data-wholesale-extra="${e(r.order.id)}">添加备注</button>${r.remaining?`<button class="primary" data-wholesale-ship="${e(r.order.id)}">登记发货</button><button data-wholesale-ship-all="${e(r.order.id)}">全部发出</button>`:''}</div>`]),history?'暂无已发完订单。':'暂无待发货订单。')}</div>`+
     (state.role==='admin'?`<section class="card wholesale-review"><div class="page-heading"><div><h2>订货单审核</h2><p>只在核实到账后确认收款。</p></div>${button('load-wholesale',loading?'正在读取…':'读取最新订货单')}</div>${error?`<p class="error">${e(error)}</p>`:''}${loaded?table(['合作商／订单','订货状态','本次应付','操作'],unreviewed.map(q=>[e(q.buyerName)+`<small>${e(q.sourceOrderId)} · ${e(q.date)}</small>`,e(q.sourceStatus),money(q.payNowAmount),`<button data-wholesale-review="${e(q.sourceOrderId)}">审核／确认收款</button>`]),'当前读取的订单均已确认收款。'):'<p class="muted">点击读取最新订货单，选择需要审核的订单。</p>'}</section>`:'');
   bind('wholesale-pending',()=>{history=false;a.render();});bind('wholesale-history',()=>{history=true;a.render();});
   bind('load-wholesale',()=>loadSources(a));if($('#load-wholesale'))$('#load-wholesale').disabled=loading;
   bindAll('[data-wholesale-details]',el=>details(a,all.find(r=>r.order.id===el.dataset.wholesaleDetails).order));
+  bindAll('[data-wholesale-extra]',el=>addExtra(a,all.find(r=>r.order.id===el.dataset.wholesaleExtra).order));
   bindAll('[data-wholesale-ship]',el=>shipping(a,all.find(r=>r.order.id===el.dataset.wholesaleShip).order));
   bindAll('[data-wholesale-ship-all]',el=>shipAll(a,all.find(r=>r.order.id===el.dataset.wholesaleShipAll).order));
   bindAll('[data-wholesale-review]',el=>reviewOrder(a,sources.find(q=>q.sourceOrderId===el.dataset.wholesaleReview)));

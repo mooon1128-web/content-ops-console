@@ -10,11 +10,12 @@ import {createXhsStore,publicXhs} from './xhs-store.js';
 import {createMailState,createOutreachMail,recordAcceptedMail} from './outreach-mail.js';
 import {currentWholesaleProducts,catalogCostInfo,createCatalogReader} from './wholesale-catalog.js';
 import {wholesaleQuote} from './wholesale-orders.js';
+import {orderingFulfillment} from './ordering-fulfillment.js';
 import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261201-wholesale-edit-v1';
+const BUILD_ID='20261201-order-integration-v2';
 const XHS_UI_VERSION='20261129-outreach-mail-v9';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -850,6 +851,10 @@ const server = createServer(async (request, response) => {
   try {
     response.gzip=/\bgzip\b/.test(request.headers['accept-encoding']||'');
     const url = new URL(request.url || "/", `http://${request.headers.host}`);
+    if(url.pathname==='/api/ordering-fulfillment'&&request.method==='GET'){
+      response.setHeader('Cache-Control','no-store');
+      send(response,200,await orderingFulfillment({cookie:request.headers.cookie,readStock:()=>stockStore.read('workspace'),upstream:process.env.ORDERING_AUTH_URL||'https://mantou-cat-wholesale.mantou-cat-wholesale.workers.dev'}));return;
+    }
     if (url.pathname.startsWith('/api/stock-ops/')) {
       response.setHeader('Cache-Control','no-store');
       if (request.headers.origin && new URL(request.headers.origin).host !== request.headers.host || request.headers['sec-fetch-site']==='cross-site') throw fail(403,'不允许跨网站访问');

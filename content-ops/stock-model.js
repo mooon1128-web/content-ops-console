@@ -14,7 +14,7 @@ export const roles = ['none','viewer','warehouse','operations','marketing','cust
 export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(user.stockRole) ? user.stockRole : 'none';
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
-  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],
+  wholesaleConfirm:['admin'],wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],wholesaleExtraAdd:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
   observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
@@ -79,7 +79,7 @@ function appendEvent(s,p,user,now,internal=false,{allowBeforeSnapshot=false}={})
 }
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
-  if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
+  if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate','wholesaleExtraAdd'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){

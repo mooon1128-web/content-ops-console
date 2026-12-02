@@ -40,6 +40,13 @@ export function applyWholesale(s,action,p,user,now,h,context){
     s.wholesaleOrders.push(row);return row;
   }
   const order=s.wholesaleOrders.find(o=>o.id===p.orderId);if(!order)throw fail(404,'已收款的批发订单不存在');
+  if(action==='wholesaleExtraAdd'){
+    const name=required(p.name,'备注发货项名称',200),quantity=number(p.quantity,'数量');
+    if(quantity<=0)throw fail(400,'数量须大于0');
+    const added=stamp({},user,now),line={id:`extra-${added.id}`,kind:'extra',skuId:null,productId:'',code:'附加项 · 不扣库存',name,unit:clean(p.unit)||'件',quantity,note:clean(p.note),...added};
+    // The generated line ID is used by subsequent shipments and their history.
+    line.id=`extra-${added.id}`;order.lines.push(line);order.updatedAt=now;return {orderId:order.id,line};
+  }
   if(action==='wholesaleShipmentUpdate'){
     const shipment=order.shipments.find(x=>x.id===p.shipmentId);
     if(!shipment)throw fail(404,'找不到这次发货记录');
@@ -49,8 +56,8 @@ export function applyWholesale(s,action,p,user,now,h,context){
     if(reference&&order.shipments.some(x=>x.id!==shipment.id&&x.reference===reference))throw fail(409,'此物流／出库单号已用于其他发货记录');
     if(!Array.isArray(p.lines)||p.lines.length>order.lines.length||new Set(p.lines.map(l=>l.lineId)).size!==p.lines.length)throw fail(400,'请核对商品，商品不能重复');
     const originals=(shipment.eventIds||[]).map(id=>s.events.find(e=>e.id===id));
-    if(originals.length!==shipment.lines.length||originals.some(e=>!e||e.type!=='offline'||e.source?.orderId!==order.id||e.source?.shipmentId!==shipment.id||s.events.some(r=>r.reverses===e.id)))throw fail(409,'发货流水已变化，请刷新后核对');
-    const without=wholesaleSummary(order,s.events.filter(e=>!originals.some(o=>o.id===e.id)));
+    if(originals.length!==shipment.lines.filter(l=>order.lines.find(o=>o.id===l.lineId)?.kind!=='extra').length||originals.some(e=>!e||e.type!=='offline'||e.source?.orderId!==order.id||e.source?.shipmentId!==shipment.id||s.events.some(r=>r.reverses===e.id)))throw fail(409,'发货流水已变化，请刷新后核对');
+    const without=wholesaleSummary({...order,shipments:order.shipments.filter(x=>x.id!==shipment.id)},s.events.filter(e=>!originals.some(o=>o.id===e.id)));
     const lines=p.lines.map(entry=>{
       const line=without.lines.find(l=>l.id===entry.lineId),quantity=number(entry.quantity,'修改后的发货数量');
       if(!line||quantity<=0||quantity>line.remaining)throw fail(400,'修改后的发货数量须大于0，且连同其他批次不能超过下单数量');
@@ -60,7 +67,7 @@ export function applyWholesale(s,action,p,user,now,h,context){
     // Correct the original occurrence, not today's stock: later physical counts
     // remain authoritative. Original movements and every revision stay auditable.
     for(const original of originals)s.events.push({...original,...stamp({},user,now),at:original.at,type:'reverse',ref:`批发更正:${original.id}`,reverses:original.id,note:reason,quantity:-original.quantity,delta:Object.fromEntries(Object.entries(original.delta).map(([k,v])=>[k,-v]))});
-    const events=lines.map(entry=>{
+    const events=lines.filter(entry=>order.lines.find(l=>l.id===entry.lineId)?.kind!=='extra').map(entry=>{
       const line=order.lines.find(l=>l.id===entry.lineId);
       return appendEvent(s,{skuId:line.skuId,type:'offline',quantity:entry.quantity,warehouse,at,ref:`wholesale:${order.sourceOrderId}:${shipment.id}:v${version}:${line.id}`,note:clean(p.note)||`批发发货更正：${reason}`,source:{kind:'wholesale',orderId:order.id,lineId:line.id,shipmentId:shipment.id,reference,version}},user,now,true,{allowBeforeSnapshot:true});
     });
@@ -78,6 +85,7 @@ export function applyWholesale(s,action,p,user,now,h,context){
     for(const entry of p.lines){
       const line=summary.lines.find(l=>l.id===entry.lineId),quantity=number(entry.quantity,'本次发货数量');
       if(!line||quantity<=0||quantity>line.remaining)throw fail(400,'本次发货数量必须大于0，且不能超过剩余未发数量');
+      if(line.kind==='extra')continue;
       events.push(appendEvent(s,{skuId:line.skuId,type:'offline',quantity,warehouse,at,ref:`wholesale:${order.sourceOrderId}:${shipmentId}:${line.id}`,note:clean(p.note)||`批发订单 ${order.sourceOrderId} 实际发货`,source:{kind:'wholesale',orderId:order.id,lineId:line.id,shipmentId,reference}},user,now,true));
     }
     const shipment={...stamp({},user,now),id:shipmentId,at,warehouse,reference,note:clean(p.note),lines:p.lines.map(l=>({lineId:l.lineId,quantity:Number(l.quantity)})),eventIds:events.map(e=>e.id)};
