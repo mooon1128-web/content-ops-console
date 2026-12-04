@@ -6,7 +6,7 @@ import {reconciliationHtml,showHandoffInbox} from './purchase-handoff-ui.js';
 import {uploadContract} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {productCell,bindImageFallback,groupSales,salesValue,monthlyReadModel} from './sales-ui.js';
 import {purchaseSummary,shippingSummary,forecastSupply,dayCount,addDays} from './purchasing-math.js';
-import {renderPurchaseBalances,preparePurchaseBalancesView} from './purchase-balances-ui.js?v=20261204-balance-status-v1';
+import {renderPurchaseBalances,preparePurchaseBalancesView} from './purchase-balances-ui.js?v=20261204-balance-positive-v1';
 import {purchaseListGroups} from './purchase-list.js?v=20261204-purchase-completed-v1';
 let purchaseMonth='',forecastSku='',purchaseView='orders',boardPurchaseId='',purchaseFilter='pending';
 export function preparePurchaseBoardView(id=''){purchaseMonth='';purchaseView='orders';purchaseFilter='pending';boardPurchaseId=id;}
@@ -25,7 +25,7 @@ export function renderPurchases(a){
   const rows=groups[purchaseFilter];
   const overdue=rows.filter(o=>{const x=ship(o);return x.overdueDays>0&&x.shipped===0&&x.received===0;});
   const privateRow=o=>state.purchasePrivate?.[o.id];
-  const money=v=>v===null||v===undefined?'<span class="missing">待填写</span>':'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const money=v=>v===null||v===undefined||String(v).trim()===''||Number(v)===0?'<span class="muted">无尾款</span>':'¥'+Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
   function shippingCell(o){
     const x=ship(o);
     return `<div class="shipping-date">${escape(x.expected||'待补出货时间')}</div>`+
@@ -34,7 +34,7 @@ export function renderPurchases(a){
       x.overdueDays?`<strong class="shipping-overdue">已超时 ${x.overdueDays} 天</strong><small>尚未出货 ${num(x.outstanding)} 件</small>`:
       `<small>${x.shipped?'已登记出货 '+num(x.shipped)+' 件':o.status==='计划'?'计划未下单':'待出货'}${x.expected===today()?' · 今天出货':''}</small>`);
   }
-  const privateFields=value=>`<section class="purchase-private wide"><h3>合同与尾款 <span>管理员及财务可见</span></h3>${field('balanceDue','尾款金额（元）',value?.balanceDue??'','number',false)}<label>上传合同图片<input id="purchase-contract-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="muted">JPG、PNG、WebP，每张最多10MB；可上传多张。</p><p id="contract-upload-progress" role="status"></p></section>`;
+  const privateFields=value=>`<section class="purchase-private wide"><h3>合同与尾款 <span>管理员及财务可见</span></h3>${field('balanceDue','尾款金额（元，留空或填 0 表示无尾款）',value?.balanceDue??'','number',false)}<label>上传合同图片<input id="purchase-contract-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><p class="muted">JPG、PNG、WebP，每张最多10MB；可上传多张。</p><p id="contract-upload-progress" role="status"></p></section>`;
   function privateReader(){
     const uploaded=new Map();
     return async d=>{

@@ -1,4 +1,5 @@
-// Amounts are summed in cents; missing amounts are never treated as zero.
+// Amounts are validated and summed in cents. Unfilled balances require no payment
+// and are excluded from pending; stored source values and settlement history remain intact.
 export function balanceCents(value){
   if(value===null||value===undefined||value==='')return null;
   const amount=Number(value),cents=Math.round(amount*100);
@@ -19,7 +20,7 @@ export function purchaseBalanceSummary(orders=[],privateRows={},today){
     const overdueDays=!settlement&&dueAt&&today?Math.max(0,Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(dueAt+'T00:00:00Z'))/86400000)):0;
     return {order,settlement,amountCents,expectedShipAt,dueAt,overdueDays};
   });
-  const pending=rows.filter(r=>!r.settlement&&r.amountCents!==0).sort((a,b)=>(a.dueAt||'9999').localeCompare(b.dueAt||'9999')||a.order.reference.localeCompare(b.order.reference));
+  const pending=rows.filter(r=>!r.settlement&&r.amountCents>0).sort((a,b)=>(a.dueAt||'9999').localeCompare(b.dueAt||'9999')||a.order.reference.localeCompare(b.order.reference));
   const settled=rows.filter(r=>r.settlement).sort((a,b)=>b.settlement.settledAt.localeCompare(a.settlement.settledAt));
-  return {pending,settled,totalCents:pending.reduce((sum,r)=>sum+(r.amountCents??0),0),unknownCount:pending.filter(r=>r.amountCents===null).length,missingDateCount:pending.filter(r=>!r.dueAt).length};
+  return {pending,settled,totalCents:pending.reduce((sum,r)=>sum+(r.amountCents??0),0),missingDateCount:pending.filter(r=>!r.dueAt).length};
 }

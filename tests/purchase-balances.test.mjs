@@ -18,20 +18,21 @@ test('payment date uses shipping +15 calendar days across months, years and leap
   assert.equal(paymentDueDate('2028-02-20'),'2028-03-06');
   assert.equal(paymentDueDate('2027-02-20'),'2027-03-07');
   for(const v of [null,'','2026-02-30','bad'])assert.equal(paymentDueDate(v),null);
-  const x=purchaseBalanceSummary([{id:'p',reference:'old',expectedAt:'2026-11-01'}],{},'2026-11-23');assert.equal(x.pending[0].dueAt,null);
+  const x=purchaseBalanceSummary([{id:'p',reference:'old',expectedAt:'2026-11-01'}],{p:{balanceDue:1}},'2026-11-23');assert.equal(x.pending[0].dueAt,null);
 });
-test('pending batches exclude zero, preserve unknown and sum exact cents in payment date order',()=>{
+test('pending batches include only positive unpaid balances and sum exact cents in payment date order',()=>{
   const orders=[{id:'late',reference:'later',expectedShipAt:'2026-12-21',orderDate:'2026-11-01'},{id:'early',reference:'earlier',expectedShipAt:'2026-11-01',orderDate:'2026-10-01'},{id:'unknown',reference:'unknown'},{id:'zero',reference:'zero',expectedShipAt:'2026-11-02'}];
   const info=purchaseBalanceSummary(orders,{late:{balanceDue:.1},early:{balanceDue:.2},zero:{balanceDue:0}},'2026-11-23');
-  assert.equal(info.totalCents,30);assert.equal(info.unknownCount,1);assert.equal(info.missingDateCount,1);
-  assert.deepEqual(info.pending.map(r=>r.order.id),['early','late','unknown']);assert.equal(info.pending[0].overdueDays,7);
+  assert.equal(info.totalCents,30);assert.equal(info.missingDateCount,0);
+  assert.deepEqual(info.pending.map(r=>r.order.id),['early','late']);assert.equal(info.pending[0].overdueDays,7);
 });
-test('zero balances do not count as pending or missing dates, and editing a zero balance restores it',()=>{
- const orders=['zero','zero-text','unknown','settled'].map(id=>({id,reference:id}));
- const privateRows={zero:{balanceDue:0},'zero-text':{balanceDue:'0.00'},settled:{balanceDue:10,settlement:{status:'已结清',amountCents:1000,settledAt:'2026-12-01'}}};
+test('blank and zero balances require no payment, and entering a positive balance adds it to pending',()=>{
+ const orders=['zero','zero-text','unknown','null','empty','space','settled'].map(id=>({id,reference:id}));
+ const privateRows={null:{balanceDue:null},empty:{balanceDue:''},space:{balanceDue:' '},zero:{balanceDue:0},'zero-text':{balanceDue:'0.00'},settled:{balanceDue:10,settlement:{status:'已结清',amountCents:1000,settledAt:'2026-12-01'}}};
  const before=structuredClone(privateRows),x=purchaseBalanceSummary(orders,privateRows,'2026-12-04');
- assert.deepEqual(x.pending.map(r=>r.order.id),['unknown']);assert.equal(x.totalCents,0);assert.equal(x.missingDateCount,1);assert.equal(x.unknownCount,1);assert.equal(x.settled.length,1);assert.deepEqual(privateRows,before);
- privateRows.zero.balanceDue=12.34;const y=purchaseBalanceSummary(orders,privateRows,'2026-12-04');assert.equal(y.pending.length,2);assert.equal(y.totalCents,1234);
+ assert.deepEqual(x.pending,[]);assert.equal(x.totalCents,0);assert.equal(x.missingDateCount,0);assert.equal(x.settled.length,1);assert.deepEqual(privateRows,before);
+ privateRows.zero.balanceDue=12.34;const y=purchaseBalanceSummary(orders,privateRows,'2026-12-04');assert.equal(y.pending.length,1);assert.equal(y.totalCents,1234);
+ privateRows.unknown={balanceDue:5};const z=purchaseBalanceSummary(orders,privateRows,'2026-12-04');assert.equal(z.pending.length,2);assert.equal(z.totalCents,1734);
 });
 test('settle/reopen are durable, replay-safe, retain purchase/contract facts and freeze settled dates',async()=>{
   const file=join(await mkdtemp(join(tmpdir(),'balance-test-')),'state.json'),store=createStockStore({file});

@@ -17,7 +17,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261204-balance-status-v1';
+const BUILD_ID='20261204-balance-positive-v1';
 const XHS_UI_VERSION='20261204-published-followup-v2';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
