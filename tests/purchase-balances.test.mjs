@@ -71,7 +71,7 @@ test('balance screen removes a settled row from pending, updates total, and keep
   globalThis.document={querySelectorAll:()=>[]};
   const a={state:stockView(s,admin),$:q=>q==='#content'?content:save,heading:t=>t,button:(id,label)=>`<button id="${id}">${label}</button>`,table:(headers,rows,empty)=>rows.length?rows.flat().join('|'):empty,escape:String,num:String,pill:String,today:()=> '2026-11-23',sku:()=>s.skus[0],field:()=>'',onBack:()=>{},bind:(id,fn)=>bindings.set(id,fn),bindAll:(selector,fn)=>bindings.set(selector,fn),showEditor:(title,html,handler)=>editor={title,html,handler},command:async(action,data)=>{s=run(s,action,data);a.state=stockView(s,admin);},render:()=>renderPurchaseBalances(a)};
   try{
-    preparePurchaseBalancesView();a.render();assert.match(content.innerHTML,/¥123\.45/);assert.match(content.innerHTML,/2027-01-05/);assert.match(content.innerHTML,/标记已结清/);
+    preparePurchaseBalancesView();a.render();assert.match(content.innerHTML,/¥123\.45/);assert.match(content.innerHTML,/2027-01-05/);assert.match(content.innerHTML,/登记付款/);assert.doesNotMatch(content.innerHTML,/标记已结清/);
     bindings.get('[data-settle-balance]')({dataset:{settleBalance:s.purchases[0].id}});await editor.handler({settledAt:'2026-11-23'});a.render();assert.match(content.innerHTML,/¥0\.00/);assert.doesNotMatch(content.innerHTML,/data-settle-balance=/);
     bindings.get('balance-history')();assert.match(content.innerHTML,/恢复未结清/);assert.match(content.innerHTML,/¥123\.45/);
     preparePurchaseBalancesView();a.render();assert.doesNotMatch(content.innerHTML,/恢复未结清/);bindings.get('balance-history')();

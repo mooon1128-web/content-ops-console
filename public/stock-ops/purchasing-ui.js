@@ -6,7 +6,7 @@ import {reconciliationHtml,showHandoffInbox} from './purchase-handoff-ui.js';
 import {uploadContract} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {productCell,bindImageFallback,groupSales,salesValue,monthlyReadModel} from './sales-ui.js';
 import {purchaseSummary,shippingSummary,forecastSupply,dayCount,addDays} from './purchasing-math.js';
-import {renderPurchaseBalances,preparePurchaseBalancesView} from './purchase-balances-ui.js?v=20261204-balance-pending-v1';
+import {renderPurchaseBalances,preparePurchaseBalancesView} from './purchase-balances-ui.js?v=20261204-balance-status-v1';
 import {purchaseListGroups} from './purchase-list.js?v=20261204-purchase-completed-v1';
 let purchaseMonth='',forecastSku='',purchaseView='orders',boardPurchaseId='',purchaseFilter='pending';
 export function preparePurchaseBoardView(id=''){purchaseMonth='';purchaseView='orders';purchaseFilter='pending';boardPurchaseId=id;}
