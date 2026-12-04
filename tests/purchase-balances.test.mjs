@@ -8,7 +8,7 @@ import {emptyStock,transact,stockView} from '../content-ops/stock-model.js';
 import {createStockStore} from '../content-ops/stock-store.js';
 import {workspaceView} from '../content-ops/stock-archives.js';
 import {paymentDueDate,purchaseBalanceSummary} from '../public/stock-ops/purchase-balances.js';
-import {renderPurchaseBalances} from '../public/stock-ops/purchase-balances-ui.js';
+import {renderPurchaseBalances,preparePurchaseBalancesView} from '../public/stock-ops/purchase-balances-ui.js';
 const admin={id:'synthetic-admin',role:'admin',name:'Test admin'},now='2026-11-23T06:00:00.000Z';
 const run=(s,action,data,user=admin)=>transact(s,{action,data,revision:s.revision,requestId:randomUUID()},user,{now}).state;
 const po={skuId:'test',reference:'TEST-PO',quantity:500,status:'已下单',orderDate:'2026-11-01',expectedShipAt:'2026-12-21',warehouse:'test',note:'Synthetic only'};
@@ -20,11 +20,18 @@ test('payment date uses shipping +15 calendar days across months, years and leap
   for(const v of [null,'','2026-02-30','bad'])assert.equal(paymentDueDate(v),null);
   const x=purchaseBalanceSummary([{id:'p',reference:'old',expectedAt:'2026-11-01'}],{},'2026-11-23');assert.equal(x.pending[0].dueAt,null);
 });
-test('all pending batches sort by payment date, sum exact cents and preserve unknown and explicit zero',()=>{
+test('pending batches exclude zero, preserve unknown and sum exact cents in payment date order',()=>{
   const orders=[{id:'late',reference:'later',expectedShipAt:'2026-12-21',orderDate:'2026-11-01'},{id:'early',reference:'earlier',expectedShipAt:'2026-11-01',orderDate:'2026-10-01'},{id:'unknown',reference:'unknown'},{id:'zero',reference:'zero',expectedShipAt:'2026-11-02'}];
   const info=purchaseBalanceSummary(orders,{late:{balanceDue:.1},early:{balanceDue:.2},zero:{balanceDue:0}},'2026-11-23');
   assert.equal(info.totalCents,30);assert.equal(info.unknownCount,1);assert.equal(info.missingDateCount,1);
-  assert.deepEqual(info.pending.map(r=>r.order.id),['early','zero','late','unknown']);assert.equal(info.pending[0].overdueDays,7);assert.equal(info.pending[1].amountCents,0);
+  assert.deepEqual(info.pending.map(r=>r.order.id),['early','late','unknown']);assert.equal(info.pending[0].overdueDays,7);
+});
+test('zero balances do not count as pending or missing dates, and editing a zero balance restores it',()=>{
+ const orders=['zero','zero-text','unknown','settled'].map(id=>({id,reference:id}));
+ const privateRows={zero:{balanceDue:0},'zero-text':{balanceDue:'0.00'},settled:{balanceDue:10,settlement:{status:'已结清',amountCents:1000,settledAt:'2026-12-01'}}};
+ const before=structuredClone(privateRows),x=purchaseBalanceSummary(orders,privateRows,'2026-12-04');
+ assert.deepEqual(x.pending.map(r=>r.order.id),['unknown']);assert.equal(x.totalCents,0);assert.equal(x.missingDateCount,1);assert.equal(x.unknownCount,1);assert.equal(x.settled.length,1);assert.deepEqual(privateRows,before);
+ privateRows.zero.balanceDue=12.34;const y=purchaseBalanceSummary(orders,privateRows,'2026-12-04');assert.equal(y.pending.length,2);assert.equal(y.totalCents,1234);
 });
 test('settle/reopen are durable, replay-safe, retain purchase/contract facts and freeze settled dates',async()=>{
   const file=join(await mkdtemp(join(tmpdir(),'balance-test-')),'state.json'),store=createStockStore({file});
@@ -64,9 +71,10 @@ test('balance screen removes a settled row from pending, updates total, and keep
   globalThis.document={querySelectorAll:()=>[]};
   const a={state:stockView(s,admin),$:q=>q==='#content'?content:save,heading:t=>t,button:(id,label)=>`<button id="${id}">${label}</button>`,table:(headers,rows,empty)=>rows.length?rows.flat().join('|'):empty,escape:String,num:String,pill:String,today:()=> '2026-11-23',sku:()=>s.skus[0],field:()=>'',onBack:()=>{},bind:(id,fn)=>bindings.set(id,fn),bindAll:(selector,fn)=>bindings.set(selector,fn),showEditor:(title,html,handler)=>editor={title,html,handler},command:async(action,data)=>{s=run(s,action,data);a.state=stockView(s,admin);},render:()=>renderPurchaseBalances(a)};
   try{
-    a.render();assert.match(content.innerHTML,/¥123\.45/);assert.match(content.innerHTML,/2027-01-05/);
+    preparePurchaseBalancesView();a.render();assert.match(content.innerHTML,/¥123\.45/);assert.match(content.innerHTML,/2027-01-05/);assert.match(content.innerHTML,/标记已结清/);
     bindings.get('[data-settle-balance]')({dataset:{settleBalance:s.purchases[0].id}});await editor.handler({settledAt:'2026-11-23'});a.render();assert.match(content.innerHTML,/¥0\.00/);assert.doesNotMatch(content.innerHTML,/data-settle-balance=/);
     bindings.get('balance-history')();assert.match(content.innerHTML,/恢复未结清/);assert.match(content.innerHTML,/¥123\.45/);
+    preparePurchaseBalancesView();a.render();assert.doesNotMatch(content.innerHTML,/恢复未结清/);bindings.get('balance-history')();
     bindings.get('[data-reopen-balance]')({dataset:{reopenBalance:s.purchases[0].id}});await editor.handler({});bindings.get('balance-pending')();assert.match(content.innerHTML,/data-settle-balance=/);assert.equal(s.purchases.length,1);
   }finally{globalThis.document=originalDocument;}
 });

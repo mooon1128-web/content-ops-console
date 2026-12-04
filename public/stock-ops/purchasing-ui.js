@@ -6,7 +6,7 @@ import {reconciliationHtml,showHandoffInbox} from './purchase-handoff-ui.js';
 import {uploadContract} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {productCell,bindImageFallback,groupSales,salesValue,monthlyReadModel} from './sales-ui.js';
 import {purchaseSummary,shippingSummary,forecastSupply,dayCount,addDays} from './purchasing-math.js';
-import {renderPurchaseBalances} from './purchase-balances-ui.js?v=20261123-balances-v1';
+import {renderPurchaseBalances,preparePurchaseBalancesView} from './purchase-balances-ui.js?v=20261204-balance-pending-v1';
 import {purchaseListGroups} from './purchase-list.js?v=20261204-purchase-completed-v1';
 let purchaseMonth='',forecastSku='',purchaseView='orders',boardPurchaseId='',purchaseFilter='pending';
 export function preparePurchaseBoardView(id=''){purchaseMonth='';purchaseView='orders';purchaseFilter='pending';boardPurchaseId=id;}
@@ -60,7 +60,7 @@ export function renderPurchases(a){
   bind('view-handoffs',()=>showHandoffInbox(a));
   bindAll('[data-ship-purchase]',el=>shipForm(orders.find(o=>o.id===el.dataset.shipPurchase)));
   bindAll('[data-receive-purchase]',el=>{const o=orders.find(o=>o.id===el.dataset.receivePurchase);receipts.some(r=>r.purchaseId===o.id)?arrivalList(o):receivePurchase(o);});
-  bind('view-balances',()=>{purchaseView='balances';render();});
+  bind('view-balances',()=>{preparePurchaseBalancesView();purchaseView='balances';render();});
   bind('new-purchase',()=>{const key=crypto.randomUUID(),readPrivate=privateReader();showEditor('登记补货批次',skuSelect()+field('reference','工厂订单／补货批次号')+field('quantity','下单数量','','number')+select('status','下单状态',['计划','已下单'],'计划')+field('orderDate','计划／实际下单日',today(),'date')+field('expectedShipAt','预计出货时间','','date')+field('warehouse','收货仓库','主仓')+area('note','工厂确认或计划说明')+(state.role==='admin'?privateFields():''),async d=>{const privateDetails=await readPrivate(d);delete d.balanceDue;delete d['purchase-contract-files'];const result=await command('purchase',{...d,...(privateDetails?{privateDetails}:{})},key);purchaseMonth='';purchaseFilter='pending';return result;},'登记仅记录事实，不会向工厂下单，也不会增加库存。');});
   bindAll('[data-edit-purchase]',el=>editPurchase(orders.find(o=>o.id===el.dataset.editPurchase)));
   bindAll('[data-purchase]',el=>detail(orders.find(o=>o.id===el.dataset.purchase)));bindImageFallback();
