@@ -5,6 +5,7 @@ import {createPurchaseFiles} from './purchase-files.js';
 import {createShipmentFiles} from './shipment-files.js';
 import {createSkuImageFiles} from './sku-image-files.js';
 import {workspaceView} from './stock-archives.js';
+import {stockCommandReceipt} from './stock-command-receipt.js';
 import { stockView, roleOf, hasStockRole, fail } from './stock-model.js';
 import {createXhsStore,publicXhs} from './xhs-store.js';
 import {createMailState,createOutreachMail,recordAcceptedMail} from './outreach-mail.js';
@@ -16,7 +17,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261204-published-followup-v2';
+const BUILD_ID='20261204-stock-fast-v1';
 const XHS_UI_VERSION='20261204-published-followup-v2';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -930,7 +931,7 @@ const server = createServer(async (request, response) => {
         }
         const result=await stockStore.commit(command,user,{placements,users,catalogProducts:stockCatalogCache?.products,skuImage,wholesaleOrder});
         stockLive.publish(result.state.updatedAt);
-        if(url.searchParams.get('receipt')==='1')send(response,200,{ok:true,replayed:Boolean(result.replayed),requestId:command.requestId,revision:result.state.revision,updatedAt:result.state.updatedAt});
+        if(url.searchParams.get('receipt')==='1')send(response,200,stockCommandReceipt(command,result));
         else send(response,200,{ok:true,replayed:Boolean(result.replayed),state:stockView(await stockStore.hydrate(result.state),user)});return;
       }
       throw fail(404,'经营接口不存在');

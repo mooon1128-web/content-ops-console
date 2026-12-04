@@ -1,4 +1,4 @@
-import {inventoryEstimate,inventoryComparison,movementLabels} from './inventory-estimate.js';
+import {createInventoryEstimator,inventoryComparison,movementLabels} from './inventory-estimate.js?v=20261204-stock-fast-v1';
 import {inventoryWeek} from './weekly-stock.js';
 
 export const beijingInput=iso=>new Date(Date.parse(iso)+8*3600000).toISOString().slice(0,19);
@@ -8,6 +8,7 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
   const cells=new Map([...form.querySelectorAll('[data-inventory-estimate]')].map(el=>[el.dataset.inventoryEstimate,el]));
   const comparisons=new Map([...form.querySelectorAll('[data-inventory-comparison]')].map(el=>[el.dataset.inventoryComparison,el]));
   const estimates=new Map();
+  let sourceState,estimateInventory;
   function getMetadata(){
     field.max=beijingInput(new Date().toISOString());
     if(field.dataset.followNow==='true')field.value=beijingInput(new Date().toISOString());
@@ -17,19 +18,28 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
     if(inventoryWeek(field.value.slice(0,10))!==$('#inventory-week').value)throw Error('盘点截止时间须在所选库存周内。');
     return {countedAt};
   }
-  function update(){
+  function compare(id){
+    const e=estimates.get(id);if(!e)return;
+    const input=inputs.get(id),saved=displayed.get(id);
+    const changed=input&&(input.value!==input.defaultValue||input.validity.badInput);
+    const comparison=changed?inventoryComparison(e,input.value):saved?.reconciliation;
+    const el=comparisons.get(id);if(el){
+      el.classList.toggle('inventory-review',comparison?.status==='review');
+      el.textContent=comparison?`${changed?'':'上次保存：'}${comparison.message}${(changed?e.pending:saved?.reconciliation?.pending)?.length?'（出入库数据仍待核对）':''}`:'填写本次人工实盘数量，与估算核对';
+    }
+  }
+  function update(changedId){
+    // Typing a quantity only changes its comparison, not the movement evidence.
+    // Cutoff changes, periodic ticks and confirmed saves still refresh estimates.
+    if(changedId!==undefined){if(changedId)compare(changedId);return;}
     let countedAt;try{({countedAt}=getMetadata());}catch{ return; }
     const state=api.getState?.()||api.state;
+    if(state!==sourceState){sourceState=state;estimateInventory=createInventoryEstimator(state);}
     for(const group of entries){
-      const id=group.sku.id,e=inventoryEstimate(state,group.members.map(m=>m.id),countedAt);estimates.set(id,e);
-      const cell=cells.get(id),input=inputs.get(id),saved=displayed.get(id);
+      const id=group.sku.id,e=estimateInventory(group.members.map(m=>m.id),countedAt);estimates.set(id,e);
+      const cell=cells.get(id);
       if(cell)cell.innerHTML=`<strong class="inventory-estimate-value">${e.value===null?'—':num(e.value)}</strong><small>${e.base?`基准 ${num(e.base.available)} 件 · ${escape(e.base.date)}`:'尚无人工库存基准'}</small><small>合格到货 +${num(e.totals.receipt+e.totals.inspect_good)} · 退货合格 +${num(e.totals.return_good)}</small><small>线上发货 ${num(-e.totals.sale||0)} · 批发 ${num(-e.totals.offline||0)} · 寄样 ${num(-e.totals.sample||0)}</small><span class="pill ${e.complete?'':'warn'}">${e.complete?'流水已核对':'数据待补／核对'}</span><button type="button" data-estimate-detail="${escape(id)}">计算明细</button>`;
-      const changed=input&&(input.value!==input.defaultValue||input.validity.badInput);
-      const comparison=changed?inventoryComparison(e,input.value):saved?.reconciliation;
-      const el=comparisons.get(id);if(el){
-        el.classList.toggle('inventory-review',comparison?.status==='review');
-        el.textContent=comparison?`${changed?'':'上次保存：'}${comparison.message}${(changed?e.pending:saved?.reconciliation?.pending)?.length?'（出入库数据仍待核对）':''}`:'填写本次人工实盘数量，与估算核对';
-      }
+      compare(id);
     }
   }
   field.onchange=()=>{field.dataset.followNow='false';update();};

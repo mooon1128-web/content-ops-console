@@ -1,7 +1,7 @@
 import {inventoryWeek, weeklyInventory} from './weekly-stock.js';
 import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261201-inventory-estimate-v1';
-import {bindWeeklySaves} from './weekly-save-ui.js?v=20261201-inventory-estimate-v1';
-import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261202-task-board-v1';
+import {bindWeeklySaves} from './weekly-save-ui.js?v=20261204-stock-fast-v1';
+import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261204-stock-fast-v1';
 import {inventoryGroups} from './inventory-order.js';
 import {inventoryProducts,productInventory} from './inventory-products.js';
 import {productCatalog} from './sales-ui.js';

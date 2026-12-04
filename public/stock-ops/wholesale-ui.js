@@ -83,8 +83,10 @@ function details(a,order){
   a.bindAll('[data-wholesale-edit-shipment]',el=>editWholesaleShipment(a,order,order.shipments.find(x=>x.id===el.dataset.wholesaleEditShipment)));
 }
 function productSummary(a,lines){
-  const extras=lines.filter(l=>l.kind==='extra'),products=lines.filter(l=>l.kind!=='extra');
-  const list=items=>items.map(l=>`<div class="${l.kind==='extra'?'wholesale-extra-item':''}">${wholesaleLineLabel(l,a.escape)} × ${l.quantity}${l.note?`<small>${a.escape(l.note)}</small>`:''}</div>`).join('');
+  const pending=lines.filter(l=>l.remaining>0);
+  if(!pending.length)return '<span class="muted">已全部发完，可在详情查看商品及发货记录。</span>';
+  const extras=pending.filter(l=>l.kind==='extra'),products=pending.filter(l=>l.kind!=='extra');
+  const list=items=>items.map(l=>`<div class="${l.kind==='extra'?'wholesale-extra-item':''}">${wholesaleLineLabel(l,a.escape)} · 待发 × ${l.remaining}${l.note?`<small>${a.escape(l.note)}</small>`:''}</div>`).join('');
   return `<div class="wholesale-products">${list(extras)}${list(products.slice(0,5))}${products.length>5?`<details class="wholesale-product-details"><summary><span class="when-collapsed">展开详情（其余 ${products.length-5} 款）</span><span class="when-expanded">收起详情</span></summary>${list(products.slice(5))}</details>`:''}</div>`;
 }
 export function renderWholesale(a){

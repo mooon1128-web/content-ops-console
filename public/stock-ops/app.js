@@ -1,10 +1,11 @@
 import {initSidebar} from './sidebar.js?v=20261202-sidebar-collapse-v1';
 import {visibleWorkspaceTabs,defaultWorkspaceTab,workspaceSection} from './workspace-navigation.js?v=20261202-wholesale-review-access-v1';
 import {warehouseTasks,renderTaskBoard} from './task-board.js?v=20261202-task-board-v1';
-import {renderWholesale,renderWholesaleBanner,openWholesaleOrder,prepareWholesaleBoardView} from './wholesale-ui.js?v=20261202-wholesale-review-access-v1';
+import {renderWholesale,renderWholesaleBanner,openWholesaleOrder,prepareWholesaleBoardView} from './wholesale-ui.js?v=20261204-stock-fast-v1';
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
 import {inventoryWeek} from './weekly-stock.js';
-import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261202-task-board-v1';
+import {applyWeeklyReceipt} from './weekly-receipt.js?v=20261204-stock-fast-v1';
+import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261204-stock-fast-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261202-arrival-correction-v1';
@@ -56,6 +57,10 @@ async function refresh(renderPage=true){const incoming=await request('/api/stock
 async function command(action,data,key){
   const result=await commandClient.send(action,data);
   $('#sync-status').textContent='服务器已确认保存';
+  if(action==='weeklyStock'){
+    const updated=applyWeeklyReceipt(state,result);
+    if(updated){state=updated;notice('服务器已确认保存，库存记录已更新。');return result;}
+  }
   try{await refresh(false);notice(action==='purchaseComplete'?'批次已处理完毕，对账资料已发送给管理员和 bonnie。':action==='purchaseHandoffRead'?'已标记为已阅。':'服务器已确认保存，列表已更新。');}
   catch(error){notice('记录已保存，但列表尚未刷新成功。请点刷新查看，不要重新登记。',true);}
   return result;

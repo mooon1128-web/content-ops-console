@@ -7,19 +7,27 @@ export function inventoryPoint(record) {
   if (record?.countedAt && Number.isFinite(time(record.countedAt))) return record.countedAt;
   return /^\d{4}-\d{2}-\d{2}$/.test(record?.date||'') ? record.date+'T23:59:59.999+08:00' : null;
 }
-export function inventoryEstimate(state, memberIds, asOf) {
+const shipmentEvents=state=>(state.collections||[]).flatMap(j=>j.calculation?.shipments||[]).map(r=>({...r,type:'sale',quantity:r.quantity,delta:{good:-r.quantity},ref:r.ref||r.id}));
+// Reuse immutable input indexes for a whole table/batch. Preserve source order so
+// duplicate evidence and alias conflicts resolve exactly as in a single estimate.
+export function createInventoryEstimator(state){
+  const index=rows=>{const map=new Map();rows.forEach((row,position)=>{if(!map.has(row.skuId))map.set(row.skuId,[]);map.get(row.skuId).push({row,position});});return map;};
+  const select=(map,ids)=>[...new Set(ids)].flatMap(id=>map.get(id)||[]).sort((a,b)=>a.position-b.position).map(x=>x.row);
+  const observations=index(state.observations||[]),events=index([...(state.events||[]),...shipmentEvents(state)]),original=new Map((state.events||[]).map(e=>[e.id,e]));
+  return (ids,asOf)=>inventoryEstimate(state,ids,asOf,{observations:select(observations,ids),events:select(events,ids),original});
+}
+export function inventoryEstimate(state, memberIds, asOf, prepared) {
   const ids=new Set(memberIds), end=time(asOf);
-  const records=(state.observations||[]).filter(r=>ids.has(r.skuId)&&Number.isSafeInteger(r.available)&&time(inventoryPoint(r))<=end)
+  const records=(prepared?.observations||state.observations||[]).filter(r=>ids.has(r.skuId)&&Number.isSafeInteger(r.available)&&time(inventoryPoint(r))<=end)
     .sort((a,b)=>time(inventoryPoint(b))-time(inventoryPoint(a))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
   const base=records[0], totals=Object.fromEntries(Object.keys(movementLabels).map(k=>[k,0]));
   if(!base)return {value:null,base:null,asOf,totals,movements:[],pending:['尚无人工库存基准'],complete:false};
   const start=time(inventoryPoint(base)), movements=[],seen=new Map(),pending=[];
   if(!base.countedAt)pending.push('旧库存只有日期，暂按当天结束计算');
   if(records.some(r=>time(inventoryPoint(r))===start&&r.skuId!==base.skuId&&r.available!==base.available))pending.push('同款历史档案数量冲突');
-  const original=new Map((state.events||[]).map(e=>[e.id,e]));
+  const original=prepared?.original||new Map((state.events||[]).map(e=>[e.id,e]));
   // A collection may provide exact shipment evidence, independently of net sales.
-  const shipments=(state.collections||[]).flatMap(j=>j.calculation?.shipments||[]).map(r=>({...r,type:'sale',quantity:r.quantity,delta:{good:-r.quantity},ref:r.ref||r.id}));
-  for(const e of [...(state.events||[]),...shipments]){
+  for(const e of prepared?.events||[...(state.events||[]),...shipmentEvents(state)]){
     const at=time(e.at);if(!ids.has(e.skuId)||!(at>start&&at<=end))continue;
     if(e.type==='reverse'&&(!original.has(e.reverses)||time(original.get(e.reverses).at)<=start)){pending.push('基准之前的流水冲正需复核，未自动重复调整库存');continue;}
     const type=e.type==='reverse'?original.get(e.reverses)?.type:e.type;

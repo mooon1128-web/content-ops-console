@@ -11,7 +11,7 @@ export function bindWeeklySaves(api,{form,active,displayed,week,onSaved,getMetad
   const messages=new Map([...form.querySelectorAll('[data-weekly-save-message]')].map(el=>[el.dataset.weeklySaveMessage,el]));
   const top=$('#weekly-message');
   let busy=false;
-  function update(){
+  function update(changedId){
     form.dataset.dirty=String(busy||weeklyDrafts(form).length>0);
     for(const button of buttons){
       const input=fields.get(button.dataset.weeklySave),changed=input.value!==input.defaultValue||input.validity.badInput;
@@ -19,12 +19,12 @@ export function bindWeeklySaves(api,{form,active,displayed,week,onSaved,getMetad
       const status=input.closest('[data-weekly-row]').querySelector('[data-weekly-status]');
       if(status){status.textContent=changed?'未保存':input.defaultValue===''?'待记录':'已记录';status.classList.toggle('warn',changed||input.defaultValue==='');}
     }
-    onInput?.();
+    onInput?.(changedId);
   }
   form.oninput=e=>{
     const id=e.target?.name?.startsWith('stock:')?e.target.name.slice(6):null;
     if(id)messages.get(id).textContent='';
-    update();
+    update(id);
   };
   async function save(id){
     if(busy)return;

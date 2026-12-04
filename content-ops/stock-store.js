@@ -39,7 +39,9 @@ export function createStockStore({file,remote=null,stateId='stock-ops'}) {
   }
   function commit(command,user,context) {
     const operation=queue.then(async()=>{
-      const loaded=await load('command');
+      // A physical count needs shipment evidence, but not historical sales exports.
+      // Keep their archive references intact so saving never rewrites or drops them.
+      const loaded=await load(command.action==='weeklyStock'?'inventory-command':'command');
       const now=new Date(Math.max(Date.now(),(Date.parse(loaded.state.updatedAt)||0)+1)).toISOString();
       const changed=transact(loaded.state,command,user,{...context,now});if(changed.replayed)return changed;
       const persisted=await archives.pack(await pack(changed.state)),previous=await archives.pack(await pack(loaded.state));

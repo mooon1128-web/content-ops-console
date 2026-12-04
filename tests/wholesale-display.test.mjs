@@ -21,6 +21,25 @@ test('all extras stay before products and outside the collapsed remainder in the
  assert.ok(html.indexOf('吊牌6')<html.indexOf('商品0'));assert.ok(html.indexOf('吊牌6')<html.indexOf('展开详情'));
  assert.equal((html.match(/wholesale-extra-badge/g)||[]).length,7);
 });
+test('preview only shows remaining products and extras, using remaining quantities and totals',()=>{
+ const {a}=fixture();prepareWholesaleBoardView();
+ a.state.events=[{id:'e0',type:'offline',quantity:10,source:{kind:'wholesale',orderId:'o',lineId:'p0'}},{id:'e1',type:'offline',quantity:4,source:{kind:'wholesale',orderId:'o',lineId:'p1'}}];
+ a.state.wholesaleOrders[0].shipments=[{id:'s',at:'2026-12-01T01:00:00Z',lines:[{lineId:'x0',quantity:2},{lineId:'x1',quantity:1}]}];
+ renderWholesale(a);const html=a.$('#content').innerHTML;
+ assert.doesNotMatch(html,/商品0|吊牌0/);assert.match(html,/商品1 · 待发 × 6/);assert.match(html,/吊牌1[\s\S]*?待发 × 1/);
+ assert.ok(html.indexOf('吊牌1')<html.indexOf('商品1'));assert.match(html,/其余 2 款/);assert.match(html,/\|94\|17\|/);
+ // Corrected/reversed shipments return to the pending list without deleting lines.
+ a.state.events.push({id:'r',reverses:'e0',type:'reverse'});renderWholesale(a);assert.match(a.$('#content').innerHTML,/商品0 · 待发 × 10/);
+ assert.equal(a.state.wholesaleOrders[0].lines.length,15);
+});
+test('completed orders keep details available without displaying shipped products outside',()=>{
+ const {a,bindings}=fixture();prepareWholesaleBoardView();a.render=()=>renderWholesale(a);
+ a.state.events=products.map(l=>({id:l.id,type:'offline',quantity:l.quantity,source:{kind:'wholesale',orderId:'o',lineId:l.id}}));
+ a.state.wholesaleOrders[0].shipments=[{at:'2026-12-01T01:00:00Z',lines:extras.map(l=>({lineId:l.id,quantity:l.quantity}))}];
+ renderWholesale(a);bindings.get('wholesale-history')();const html=a.$('#content').innerHTML;
+ assert.match(html,/已全部发完/);assert.doesNotMatch(html,/商品0|吊牌0/);assert.match(html,/data-wholesale-details/);
+ prepareWholesaleBoardView();
+});
 test('shipment entry, ship-all, detail, history and correction keep extras first and red',async()=>{
  const {a,bindings}=fixture(),o=a.state.wholesaleOrders[0];renderWholesale(a);
  bindings.get('[data-wholesale-ship]')({dataset:{wholesaleShip:'o'}});

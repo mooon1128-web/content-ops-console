@@ -5,7 +5,7 @@ import { importCatalog } from './catalog-import.js';
 import { applyProcurement } from './procurement.js';
 import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPONENT_BASIS} from './sales-components.js';
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
-import {inventoryEstimate,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
+import {createInventoryEstimator,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 import {applyWholesale,wholesaleView} from './wholesale-orders.js';
 import {wholesaleReviewRoles,canReviewWholesale,canViewWholesale} from '../public/stock-ops/wholesale-access.js';
@@ -166,6 +166,7 @@ function apply(s,action,p,user,now,context={}) {
     const countedAt=p.countedAt?instant(p.countedAt):null;
     if(countedAt&&(countedAt>now||inventoryWeek(chinaDate(countedAt))!==day))throw fail(400,'盘点截止时间须在所选库存周内，且不能晚于现在');
     const groups=countedAt?inventoryProducts(s.skus,s.observations,context.catalogProducts||[]):[];
+    const estimateInventory=countedAt?createInventoryEstimator(s):null;
     const seen=new Set();
     const rows=p.rows.map(pRow=>{
       const skuId=skuExists(s,pRow.skuId);
@@ -175,7 +176,7 @@ function apply(s,action,p,user,now,context={}) {
       const row={...stamp({},user,now),skuId,date:day,available,kind:'weekly',source:text(p.source,2000)||'周六库存记录'};
       if(countedAt){
         const members=groups.find(g=>g.members.some(k=>k.id===skuId))?.members.map(k=>k.id)||[skuId];
-        const estimate=inventoryEstimate(s,members,countedAt),comparison=inventoryComparison(estimate,available);
+        const estimate=estimateInventory(members,countedAt),comparison=inventoryComparison(estimate,available);
         row.countedAt=countedAt;
         row.reconciliation={...comparison,expected:estimate.value,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
       }

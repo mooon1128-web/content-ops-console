@@ -47,7 +47,7 @@ export function createStockArchives({file,remote,stateId}) {
     const out={...state,audit:[]};if(state.collections!==undefined)out.collections=[];
     for(const row of state.audit||[])out.audit.push({...row,result:mode==='full'?await expand(row.result):row.result});
     for(const job of state.collections||[]){
-      const j={...job};for(const key of ['results','calculation','monthlyBaseline','resultVersions','previousMonthly'])if(j[key]!==undefined&&(mode!=='workspace'||['results','calculation'].includes(key)||(key==='previousMonthly'&&j.status==='已入账')))j[key]=await expand(j[key]);
+      const j={...job};for(const key of ['results','calculation','monthlyBaseline','resultVersions','previousMonthly'])if(j[key]!==undefined&&(mode==='inventory-command'?key==='calculation':mode!=='workspace'||['results','calculation'].includes(key)||(key==='previousMonthly'&&j.status==='已入账')))j[key]=await expand(j[key]);
       out.collections.push(j);
     }
     return out;
