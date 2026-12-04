@@ -1679,3 +1679,21 @@ dialog::backdrop { background: #2b211b55; backdrop-filter: blur(3px); }
 .conversion-review li { margin-bottom: 6px; font-size: 12px; }
 #conversion-owner-filter { min-width: 0; max-width: 100%; padding: 6px 9px; }
 #followup-summary [data-jump-target='followup-conversion-check'] { --status-color: #44866a; }
+
+/* Published-note access and compact completed conversion checks. */
+.cell-title a.published-note-link { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid #c75c16; border-radius: 7px; background: #fff0df; color: #9a3e08; font-size: 13px; font-weight: 800; white-space: nowrap; text-decoration: none; }
+.cell-title a.published-note-link:hover { background: #ffe0bd; color: #7d3005; text-decoration: none; }
+.published-note-link:focus-visible, .followup-creator-link:focus-visible { outline: 3px solid #c75c16; outline-offset: 3px; }
+.task-card .followup-creator-link { color: #9a3e08; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.task-card .followup-creator-link:hover { color: #c4550c; }
+.conversion-completed { margin-top: 10px; padding: 10px 12px; border: 1px solid #cbded2; border-radius: 10px; background: #f0f7f2; }
+.conversion-completed > summary { cursor: pointer; color: #277254; }
+.conversion-completed > summary span { margin-left: 10px; font-size: 12px; }
+.conversion-review .conversion-remaining { color: #9a3e08; font-weight: 700; }
+.publication-date-hint { padding: 10px 12px; border-radius: 8px; background: #fff0df; color: #9a3e08; font-size: 13px; }
+
+.publication-fields { min-width: 0; margin: 0; padding: 12px; border: 1px solid #e4cfb9; border-radius: 12px; background: #fffaf4; }
+.publication-fields legend { color: #9a3e08; font-weight: 800; padding: 0 6px; }
+.publication-fields-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+.publication-fields small { display: block; margin-top: 8px; color: #746b60; font-size: 12px; }
+@media (max-width: 600px) { .publication-fields-grid { grid-template-columns: 1fr; } }

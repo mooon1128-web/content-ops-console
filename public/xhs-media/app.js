@@ -92,7 +92,7 @@
     return { done, required, label: `${done}/${required}` };
   };
   const normalizePlacementStatus = (value, item = {}) => {
-    if (String(item.publishedAt || "").trim()) return "已发布";
+    if (String(item.publishedAt || "").trim() || normalizeProfileLink(item.url)) return "已发布";
     const aliases = {
       待建联: "待建联",
       建联中: "待建联",
@@ -2438,17 +2438,20 @@
   function conversionReviewDisplay(item, editable = false) {
     const review = conversionReviewFor(item), methods = review?.methods || [], required = conversionRequirements(item);
     const pending = conversionSavePending(item), complete = conversionCheckComplete(item) && !pending;
+    const remaining = required.filter(value => !methods.includes(value));
     const history = Array.isArray(item.conversionReview?.history) ? item.conversionReview.history : [];
     const timeLabel = value => Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}) : '时间待核';
-    return `<div class="conversion-review" ${editable ? `data-conversion-check="${escapeHtml(item.id)}"` : ''}>
+    const panel = `<div class="conversion-review" ${editable ? `data-conversion-check="${escapeHtml(item.id)}"` : ''}>
       <strong class="${complete ? 'conversion-done' : ''}">${pending ? '核查结果待同步确认' : complete ? '转化已核查' : '转化待核查'}</strong>
       <small>负责 PR：${escapeHtml(item.owner || item.ownerUsername || '负责人待补')}${!complete && conversionOwnerIsMe(item) ? ' · 待你核查' : ''}</small>
       <small>约定转化：${escapeHtml(required.join('、') || '未约定具体方式，核实链接或评论回复')}</small>
       ${editable ? `<div class="conversion-check-options">${conversionChecks.map(([value,label]) => `<label><input type="checkbox" data-conversion-method value="${value}" ${methods.includes(value) ? 'checked' : ''} ${conversionSaves.has(item.id) || pending ? 'disabled' : ''} />${label}${required.includes(value) ? '<small>（约定项）</small>' : ''}</label>`).join('')}</div>
         <small role="status">${pending ? '尚未获服务器确认，记录继续保留在待办；恢复连接后自动重试。' : complete ? '已移出转化待办；如需重新核查，可取消勾选。' : '勾选后自动保存，完成约定项目即移出转化待办；7天数据仍单独提醒。'}</small>` : ''}
+      ${!complete && !pending && remaining.length ? `<small class="conversion-remaining">还需核查：${escapeHtml(remaining.join('、'))}</small>` : ''}
       ${review?.checkedAt ? `<small>最近核查：${escapeHtml(review.checkedBy?.name || review.checkedBy?.username || '未记录')} · ${escapeHtml(timeLabel(review.checkedAt))} · ${escapeHtml(methods.join('、') || '需重新核查')}</small>` : ''}
       ${history.length ? `<details class="row-details"><summary>核查记录（${history.length}）</summary><ul>${[...history].reverse().map(entry => `<li>${escapeHtml(timeLabel(entry.at))} · ${escapeHtml(entry.by?.name || entry.by?.username || '未记录')} · ${escapeHtml((entry.methods || []).join('、') || '取消勾选，重新核查')} · ${entry.completed ? '已完成' : '待继续核查'}</li>`).join('')}</ul></details>` : ''}
     </div>`;
+    return complete ? `<details class="conversion-completed"><summary><strong>转化已核查</strong><span>展开核查详情</span></summary>${panel}</details>` : panel;
   }
 
   async function saveConversionCheck(panel) {
@@ -2520,6 +2523,7 @@
         cards: [
           ["已发布未满7天", buckets.publishedWaiting.length, "满200赞即达标，7天仍须填", "accent-teal", "followup-published-waiting"],
           ["已发布达7天待填", buckets.day7Review.length, "录入点赞、收藏、评论", "accent-violet", "followup-day7-review"],
+          ...(buckets.informationCheck.length ? [["日期或状态待核", buckets.informationCheck.length, "补齐实际发布日期后自动分组", "accent-coral", "followup-information-check"]] : []),
         ],
       },
     ];
@@ -2598,6 +2602,7 @@
             ${items.length ? `<label class="followup-select"><input type="checkbox" data-followup-group="${escapeHtml(id)}" />全选本组</label>` : ""}
           </div>
         </div>
+        ${id === 'followup-published-waiting' && scopedPlacements().some(item => prPublished(item) && placementInformationIssue(item)) ? '<p class="publication-date-hint">有已发布记录的实际日期待核，暂未计入本组。<button type="button" class="text-button" data-jump-target="followup-information-check">查看并补齐发布日期</button></p>' : ''}
         <div class="task-list">
           ${items.length ? items.map(renderFollowupTaskCard).join("") : `<div class="empty-state">暂无记录。</div>`}
         </div>
@@ -2605,14 +2610,23 @@
     `;
   }
 
+  function followupCreatorLink(item) {
+    const direct = normalizeProfileLink(item.creatorProfile);
+    if (direct) return direct;
+    const linked = creators.filter(creator => creator.placementIds?.includes(item.id));
+    const matching = linked.length ? linked : creators.filter(creator => creatorKey(creator.name) === creatorKey(item.creator));
+    return matching.length === 1 ? normalizeProfileLink(matching[0].profileLink) : '';
+  }
+
   function renderFollowupTaskCard(item) {
     const task = item.task;
+    const profileLink = followupCreatorLink(item);
     const delayLevel = task.delayLevel;
     const cls = delayLevel?.tone || (task.priority === "最高" ? "coral" : task.priority === "高" ? "amber" : task.priority === "中" ? "blue" : "gray");
     return `
       <article class="task-card ${task.kind === "publish-overdue" ? "publish-overdue-card" : ""} ${task.kind === "sample-shipping" ? "sample-shipping-card" : ""} ${task.kind === "day7-review" ? "day7-review-card" : ""}">
         <div>
-          <h3>${escapeHtml(item.creator)} · ${escapeHtml(placementProductName(item))}</h3>
+          <h3>${profileLink ? `<a class="followup-creator-link" href="${escapeHtml(profileLink)}" target="_blank" rel="noopener noreferrer" title="打开 ${escapeHtml(item.creator)} 的主页">${escapeHtml(item.creator)}</a>` : escapeHtml(item.creator)} · ${escapeHtml(placementProductName(item))}</h3>
           <p>${escapeHtml(task.reason)}</p>
           <p>${escapeHtml(task.action)}</p>
           <div class="task-meta">
@@ -3024,11 +3038,11 @@
     const values=calc(item), review=prReview(item), creator=creators.find(c=>creatorKey(c.name)===creatorKey(item.creator));
     const costStatus=placementCostStatus(item), cost=placementProductCost(item);
     const tone=review.qualifies?'teal':review.key==='check'?'coral':['missing','watching'].includes(review.key)?'amber':'gray';
-    const title=escapeHtml(item.noteTitle || placementProductName(item));
+    const title=escapeHtml(item.noteTitle || placementProductName(item)), noteLink=normalizeProfileLink(item.url);
     return `<tr>
       <td data-label="操作"><button class="secondary-button small" data-edit="${escapeHtml(item.id)}">编辑</button></td>
-      <td data-label="达人与内容"><div class="cell-title"><div class="creator-name-line">${creator?.isBlacklisted?'<span class="blacklist-badge">黑名单</span>':''}<strong>${escapeHtml(item.creator)}</strong><span class="muted">${escapeHtml(item.owner || '负责人待补')}</span></div>
-        <div>${item.url?`<a href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">${title}</a>`:title}</div>
+      <td data-label="达人与内容"><div class="cell-title"><div class="creator-name-line">${creator?.isBlacklisted?'<span class="blacklist-badge">黑名单</span>':''}<strong>${escapeHtml(item.creator)}</strong><span class="muted">${escapeHtml(item.owner || '负责人待补')}</span>${noteLink ? `<a class="published-note-link" href="${escapeHtml(noteLink)}" target="_blank" rel="noopener noreferrer" aria-label="查看 ${escapeHtml(item.creator)} 的笔记">查看笔记 ↗</a>` : '<span class="muted note-link-missing">笔记链接待补</span>'}</div>
+        <div>${noteLink?`<a href="${escapeHtml(noteLink)}" target="_blank" rel="noopener noreferrer">${title}</a>`:title}</div>
         <span class="muted">${placementProductDisplay(item)}</span>
         <span class="muted">${escapeHtml(placementPlatform(item))} · 已发布 ${escapeHtml(item.publishedAt || '日期待补')}</span>
         <details class="row-details"><summary>查看明细</summary><div>约定发布：${escapeHtml(item.agreedPublishAt || '未填')}</div><div>快递：${escapeHtml(sampleTrackingNumber(item) || '未填')}</div><div>备注：${escapeHtml(item.notes || '未填')}</div><div>转化：${compact(item.leads)} 线索 / ${compact(item.orders)} 单 / ${money(item.gmv)}</div><div>${escapeHtml(feedbackReason(item))}</div>${conversionReviewDisplay(item,true)}<button class="text-button danger-text" data-remove="${escapeHtml(item.id)}">删除记录</button></details>
@@ -3326,6 +3340,19 @@
     }
   }
 
+  function updatePublicationFields(form) {
+    const linkInput = form?.elements?.url;
+    if (!linkInput) return;
+    const link = normalizeProfileLink(linkInput.value);
+    const date = String(form.elements.publishedAt?.value || '').trim();
+    linkInput.setCustomValidity?.(linkInput.value.trim() && !link ? '请填写有效的笔记网址或包含网址的分享文案' : '');
+    if (link || date) form.elements.status.value = '已发布';
+    const hint = $('#publication-status-hint');
+    if (hint) hint.textContent = link || form.elements.status.value === '已发布'
+      ? date ? '已发布；保存后按实际日期计算 7 天。' : '已发布 · 发布日期待补。补齐日期后计算 7 天，保存后生效。'
+      : '填写笔记链接后自动标为已发布，保存记录后生效；实际日期可以稍后补。';
+  }
+
   function openForm(item = null) {
     const dialog = $("#placement-dialog");
     const form = $("#placement-form");
@@ -3361,6 +3388,7 @@
       applyWholesaleProductsToForm([]);
     }
     form.querySelectorAll('[name="conversionMethods"]').forEach(el=>{el.checked=(item?.conversionMethods||[]).includes(el.value);});
+    updatePublicationFields(form);
     $('#placement-conversion-review').innerHTML = item && (prPublished(item) || item.conversionReview) ? conversionReviewDisplay(item) : '';
     renderDuplicateCooperationWarning();
     dialog.showModal();
@@ -3490,6 +3518,7 @@
     if(current.id&&current.product!==data.product&&!current.productOriginal)data.productOriginal=current.product;
     data.creatorTier = form.elements.creatorTier.value || data.creatorTier || "";
     data.platform = placementPlatform(data);
+    data.url = normalizeProfileLink(data.url) || String(data.url || "").trim();
     data.status = normalizePlacementStatus(data.status, data);
     data.id = data.id || uid();
     data.createdAt = current.createdAt || today();
@@ -3617,6 +3646,7 @@
       owner: get("负责人", "owner") || "Chloe",
       status: normalizePlacementStatus(get("投放状态", "Current status", "status") || "待建联", {
         publishedAt: get("实际发布时间", "First video posted date", "publishedAt"),
+        url: get("笔记链接", "url"),
         sampleStatus,
         sampleTrackingNumber: trackingNumber,
       }),
@@ -3689,6 +3719,8 @@
     $("#placement-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       if (pendingPlacementDeletion) { toast("删除仍待服务器确认，请勿重复保存这条记录"); return; }
+      updatePublicationFields(event.currentTarget);
+      if (event.currentTarget.reportValidity && !event.currentTarget.reportValidity()) return;
       const next = formToPlacement(event.currentTarget);
       const index = placements.findIndex((item) => item.id === next.id);
       if (index >= 0) placements[index] = next;
@@ -3816,6 +3848,11 @@
         renderDuplicateCooperationWarning();
       }
     });
+    for (const name of ['url', 'publishedAt', 'status']) {
+      for (const eventName of ['input', 'change']) {
+        $(`#placement-form [name='${name}']`).addEventListener(eventName, () => updatePublicationFields($('#placement-form')));
+      }
+    }
     $("#placement-form [name='product']").addEventListener("input", renderDuplicateCooperationWarning);
     $("#placement-form [name='sampleQuantity']").addEventListener("input", () => {
       updatePlacementProductCostDisplay();
@@ -4203,7 +4240,7 @@
     const cloudState=await response.json();
     const backup={source:API_URL,account:user.username,at:new Date().toISOString(),draft,cloudState};
     const panel=document.createElement('main');panel.className='recovery-page';
-    panel.innerHTML='<h1>保全待同步记录</h1><p>此页面只读取本机草稿与云端记录，不提交、不清除。</p><p id="recovery-count"></p><button type="button" id="recovery-download" class="primary-button">下载核对备份</button><p id="recovery-feedback" role="status"></p><a href="/xhs-media/?ui=20261129-outreach-mail-v9">备份完成后打开新版</a>';
+    panel.innerHTML='<h1>保全待同步记录</h1><p>此页面只读取本机草稿与云端记录，不提交、不清除。</p><p id="recovery-count"></p><button type="button" id="recovery-download" class="primary-button">下载核对备份</button><p id="recovery-feedback" role="status"></p><a href="/xhs-media/?ui=20261204-published-followup-v1">备份完成后打开新版</a>';
     document.body.replaceChildren(panel);
     $('#recovery-count').textContent=`本机待同步更改 ${draft?.operations?.length||0} 项；云端投放 ${cloudState.placements?.length||0} 条。请保留原来卡住的页面，先下载备份核对。`;
     $('#recovery-download').onclick=()=>{downloadRecovery(backup,'PR保存故障核对_'+today()+'.json');$('#recovery-feedback').textContent='已发起备份下载，请确认文件已保存。原页面和草稿仍保留。';};
@@ -4263,7 +4300,7 @@
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud.refresh()});
     let renderedPrDate=prToday();
     window.setInterval(()=>{const date=prToday();if(date!==renderedPrDate&&!hasOpenEditorDialog()&&!document.activeElement?.matches('input,textarea,select')){renderedPrDate=date;renderAll();}},60000);
-    InterfaceUpdate.mount({current:'20261129-outreach-mail-v9',url:'/api/xhs-media/version',host:syncPanel,
+    InterfaceUpdate.mount({current:'20261204-published-followup-v1',url:'/api/xhs-media/version',host:syncPanel,
       getBlockReason:()=>hasPendingLocalSync()||cloud?.saving?'有尚未确认的保存或同步冲突，请先完成同步；必要时导出待同步修改。':
         hasOpenEditorDialog()?'请先保存或取消正在编辑的表单，再更新界面。':
         !cloud?.ready||cloud?.stopped?'请先恢复登录和数据连接。':

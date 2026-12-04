@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小红书媒介投放跟踪台</title>
   <link rel="stylesheet" href="outreach-mail.css?v=20261129-outreach-mail-v9" />
-  <link rel="stylesheet" href="styles.css?v=20261129-outreach-mail-v9" />
+  <link rel="stylesheet" href="styles.css?v=20261204-published-followup-v1" />
 </head>
 <body>
   <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true">‹ 收起菜单</button>
@@ -315,7 +315,14 @@
         <label>投放状态<select name="status"></select></label>
         <label>快递单号<input name="sampleTrackingNumber" maxlength="80" placeholder="填写后自动变成已寄样" /></label>
         <label>约定发布日期<input name="agreedPublishAt" type="date" /></label>
-        <label>实际发布时间<input name="publishedAt" type="date" /></label>
+        <fieldset class="wide publication-fields">
+          <legend>实际发布记录</legend>
+          <div class="publication-fields-grid">
+            <label>笔记链接<input name="url" type="text" inputmode="url" placeholder="粘贴笔记网址或分享文案" aria-describedby="publication-status-hint" /></label>
+            <label>实际发布时间<input name="publishedAt" type="date" aria-describedby="publication-status-hint" /></label>
+          </div>
+          <small id="publication-status-hint" role="status">填写笔记链接后自动标为已发布，保存记录后生效；实际日期可以稍后补。</small>
+        </fieldset>
         <input name="sampleStatus" type="hidden" />
         <input name="sampleDeliveredAt" type="hidden" />
         <input name="deliverableProgress" type="hidden" />
@@ -347,7 +354,6 @@
         <label>稿件审核<select name="requiresDraftReview"><option value="yes">需要审核</option><option value="no">无需审核</option></select></label>
         <label>最晚提交审核稿<input name="draftDeadline" type="date" /><small>未填写时按约定发布前 1 天</small></label>
         <label>改期最晚告知日期<input name="changeNoticeDeadline" type="date" /><small>未填写时按约定发布前 7 天</small></label>
-        <label>笔记链接<input name="url" type="url" placeholder="https://www.xiaohongshu.com/..." /></label>
         <label class="wide">笔记标题<input name="noteTitle" maxlength="90" placeholder="实际发布标题或脚本主题" /></label>
         <label class="wide">内部跟进备注<textarea name="notes" rows="3" placeholder="建联情况、脚本修改、评论区反馈、后续动作"></textarea></label>
       </div>
@@ -515,6 +521,6 @@
   <datalist id="creator-type-list"></datalist>
   <datalist id="creator-name-list"></datalist>
   <div id="toast" class="toast" role="status"></div>
-  <script src="/ops-core.cjs?v=20261122"></script><script src="/cloud-sync.js?v=20261122"></script><script src="interface-update.js?v=20261129-outreach-mail-v9"></script><script src="/promotion-data.cjs?v=20261129-outreach-mail-v9"></script><script src="product-catalog-ui.js?v=20261129-outreach-mail-v9"></script><script src="outreach-mail.js?v=20261129-outreach-mail-v9"></script><script src="app.js?v=20261129-outreach-mail-v9"></script>
+  <script src="/ops-core.cjs?v=20261122"></script><script src="/cloud-sync.js?v=20261122"></script><script src="interface-update.js?v=20261129-outreach-mail-v9"></script><script src="/promotion-data.cjs?v=20261129-outreach-mail-v9"></script><script src="product-catalog-ui.js?v=20261129-outreach-mail-v9"></script><script src="outreach-mail.js?v=20261129-outreach-mail-v9"></script><script src="app.js?v=20261204-published-followup-v1"></script>
 </body>
 </html>
