@@ -41,7 +41,9 @@ export function createStockStore({file,remote=null,stateId='stock-ops'}) {
     const operation=queue.then(async()=>{
       // A physical count needs shipment evidence, but not historical sales exports.
       // Keep their archive references intact so saving never rewrites or drops them.
-      const loaded=await load(command.action==='weeklyStock'?'inventory-command':'command');
+      // A supplier shipment only appends to its purchase. It does not read sales
+      // evidence or change inventory, so those archives can stay packed entirely.
+      const loaded=await load(command.action==='purchaseShip'?'packed':command.action==='weeklyStock'?'inventory-command':'command');
       const now=new Date(Math.max(Date.now(),(Date.parse(loaded.state.updatedAt)||0)+1)).toISOString();
       const changed=transact(loaded.state,command,user,{...context,now});if(changed.replayed)return changed;
       const persisted=await archives.pack(await pack(changed.state)),previous=await archives.pack(await pack(loaded.state));

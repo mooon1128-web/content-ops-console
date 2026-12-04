@@ -31,7 +31,7 @@ export function showShipmentForm(a,order,shipped){
         if(!uploaded.has(file))uploaded.set(file,await uploadShipmentProof(file,percent=>{progress.textContent=`正在上传凭证 ${i+1} / ${files.length} · ${percent===null?'传输中':percent+'%'}`;}));
         proofs.push(uploaded.get(file));
       }
-      progress.textContent='凭证已就绪，正在保存发货记录…';
+      progress.textContent=proofs.length?'凭证已就绪，正在保存发货记录…':'正在保存发货记录…';
       return command('purchaseShip',{purchaseId:order.id,at:d.at,quantity,reference:d.reference.trim()||reference,note:d.note,proofs},key);
     },'仓管、财务可登记已发货数量；到货后由仓管另行登记实收。分批发货逐次保存，剩余未发数量继续提醒。');
   const input=$('#shipment-proof-files'),preview=$('#shipment-proof-preview'),progress=$('#shipment-upload-progress');

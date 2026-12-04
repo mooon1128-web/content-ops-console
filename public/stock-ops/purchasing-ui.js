@@ -1,5 +1,5 @@
 import {editReceipt,deleteReceipt,receiptHistoryHtml,deletedReceiptsHtml} from './receipt-edit-ui.js?v=20261202-arrival-correction-v1';
-import {showShipmentForm,shipmentProofGallery,shipmentStatus} from './shipment-ui.js';
+import {showShipmentForm,shipmentProofGallery,shipmentStatus} from './shipment-ui.js?v=20261204-shipment-fast-v1';
 import {reconciliationCard,downloadRecordImage} from './record-image.js';
 import {reconciliation,reconciliationKey,latestHandoff,handoffCurrent} from './purchase-reconciliation.js';
 import {reconciliationHtml,showHandoffInbox} from './purchase-handoff-ui.js';
