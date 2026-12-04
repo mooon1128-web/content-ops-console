@@ -1,0 +1,11 @@
+.balance-group-products{min-width:240px;max-width:480px}
+.balance-group-products>strong{font-size:1.1rem}
+.balance-group-products ul{padding-left:20px;margin:12px 0 0}
+.balance-group-products li{margin:8px 0;line-height:1.5}
+.balance-group-products small{display:block;color:var(--muted);margin-top:3px}
+.balance-group-choices{max-height:360px;overflow:auto;padding:10px 16px}
+.balance-group-choice{border-bottom:1px solid var(--line);padding:8px 0}
+.balance-group-choice:last-child{border-bottom:0}
+.balance-group-choice .check-label{align-items:start;gap:12px}
+.balance-group-choice input{flex-shrink:0;margin-top:5px}
+.balance-group-choice small{display:block;margin-top:4px}

@@ -21,7 +21,7 @@ const permissions = {
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
   specialCase: ['admin','operations','customer_service','warehouse'], specialPlan: ['admin','operations','customer_service'],
   specialAction: ['admin','warehouse'], specialClose: ['admin','operations','customer_service'],
-  reverse: ['admin'], import: ['admin'], costArchive: ['admin'], purchasePrivate:['admin'], purchaseSettle:['admin'], purchaseReopen:['admin'],
+  reverse: ['admin'], import: ['admin'], costArchive: ['admin'], purchasePrivate:['admin'], purchaseBalanceGroup:['admin'], purchaseSettle:['admin'], purchaseReopen:['admin'],
   collection: ['admin','operations'], collectionUpdate: ['admin','operations'], collectionStatus: ['admin','operations'], collectionResult: ['admin','operations'], collectionAccept: ['admin','operations'],
   catalogImport: ['admin'],
   salesRecipe: ['admin','operations'],
@@ -81,7 +81,7 @@ function appendEvent(s,p,user,now,internal=false,{allowBeforeSnapshot=false}={})
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
   if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate','wholesaleExtraAdd'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
-  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
+  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseBalanceGroup','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
     if(p.rows!==undefined){
@@ -310,6 +310,6 @@ export function stockView(state,user,now=new Date()) {
   if(hasStockRole(user,'admin','finance')){visible.costWorkbook=costWorkbook;visible.purchasePrivate=purchasePrivate||{};}
   const week=saturday(now);
   const weekly=weeklyInventory(state,week).current;
-  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||(a.action==='wholesaleConfirm'&&canReviewWholesale(roleOf(user)))||!['costArchive','purchasePrivate','purchaseSettle','purchaseReopen','wholesaleConfirm'].includes(a.action))&&(!a.action.startsWith('wholesale')||canViewWholesale(roleOf(user)))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
+  const audit=state.audit.filter(a=>(caseAccess||!a.action.startsWith('special'))&&(user.role==='admin'||(a.action==='wholesaleConfirm'&&canReviewWholesale(roleOf(user)))||!['costArchive','purchasePrivate','purchaseBalanceGroup','purchaseSettle','purchaseReopen','wholesaleConfirm'].includes(a.action))&&(!a.action.startsWith('wholesale')||canViewWholesale(roleOf(user)))).slice(-300).reverse().map(a=>user.role==='admin'||a.action!=='import'?a:{...a,result:Array.isArray(a.result)?a.result.filter(r=>r?.kind!=='costArchive'):null});
   return {...visible,role:roleOf(user),week,balances:state.skus.map(k=>({skuId:k.id,warehouse:k.warehouse,...(balance(state,k.id,k.warehouse)||{}),reported:weekly.has(k.id)||state.snapshots.some(s=>s.skuId===k.id&&s.warehouse===k.warehouse&&chinaDate(s.at)>=week&&chinaDate(s.at)<=chinaDate(now))})),audit};
 }

@@ -1,6 +1,6 @@
 import {correctPurchaseReceipt} from './purchase-receipt-edit.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
-import {balanceCents,paymentDueDate} from '../public/stock-ops/purchase-balances.js';
+import {balanceCents,paymentDueDate,purchaseBalanceAccount,purchaseBalanceOwners} from '../public/stock-ops/purchase-balances.js';
 import {reconciliation,reconciliationKey,latestHandoff} from '../public/stock-ops/purchase-reconciliation.js';
 import {productPresentation} from '../public/stock-ops/sales-ui.js';
 
@@ -21,6 +21,8 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     if(!Array.isArray(contracts)||contracts.length>20)throw fail(400,'每批次最多20张合同图片');
     const files=contracts.map(f=>{if(!/^[a-f0-9-]{36}$/.test(f.id||'')||!['image/png','image/jpeg','image/webp'].includes(f.mime)||!Number.isSafeInteger(f.bytes)||f.bytes<=0||f.bytes>10*1024*1024)throw fail(400,'合同图片资料无效');return {id:f.id,name:required(f.name,'合同图片名称',200),mime:f.mime,bytes:f.bytes};});
     s.purchasePrivate??={};const previous=s.purchasePrivate[purchaseId];
+    const account=purchaseBalanceAccount(s.purchases,s.purchasePrivate,purchaseId);
+    if(account.ownerId!==purchaseId&&balanceDue!==null&&balanceDue!==0)throw fail(409,'该商品已关联整单尾款，请在整单尾款中修改金额，不要重复填写');
     if(previous?.settlement?.status==='已结清'&&balanceDue!==previous.balanceDue)throw fail(409,'该尾款已结清，请先恢复未结清再修改金额');
     const all=[...(previous?.contracts||[])];for(const f of files)if(!all.some(x=>x.id===f.id))all.push(f);
     if(all.length>20)throw fail(400,'每批次最多20张合同图片');
@@ -45,6 +47,27 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     s.purchases.push(row);if(p.privateDetails!==undefined)savePrivate(row.id,p.privateDetails);return row;
   }
   const order=s.purchases.find(r=>r.id===p.purchaseId);if(!order)throw fail(404,'补货批次不存在');
+  if(action==='purchaseBalanceGroup'){
+    if(user.role!=='admin')throw fail(403,'整单尾款仅管理员可维护');
+    const ids=p.purchaseIds;
+    if(!Array.isArray(ids)||!ids.length||ids.length>200||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length||!ids.includes(order.id))throw fail(400,'请选择本笔尾款包含的商品，并保留原登记商品');
+    const owners=purchaseBalanceOwners(s.purchasePrivate),members=ids.map(id=>s.purchases.find(o=>o.id===id));
+    if(members.some(o=>!o))throw fail(400,'关联商品已不存在，请刷新后重选');
+    for(const member of members){
+      const ownerId=owners.get(member.id),priv=s.purchasePrivate?.[member.id];
+      if(ownerId&&ownerId!==order.id)throw fail(409,'商品已关联另一笔整单尾款，不能重复关联');
+      if(priv?.settlement?.status==='已结清')throw fail(409,'已结清的尾款须先恢复未结清，再调整关联商品');
+      if(member.id!==order.id&&balanceCents(priv?.balanceDue)>0)throw fail(409,'所选商品已单独填写尾款，请先核对并清空重复金额，再关联同单商品');
+    }
+    const cents=balanceCents(p.balanceDue);if(cents===null||cents<=0)throw fail(400,'请填写大于 0 的整单尾款金额');
+    const group=ids.length>1?{label:required(p.label,'采购单名称／编号',200),purchaseIds:[order.id,...ids.filter(id=>id!==order.id)],dueAt:date(p.dueAt)}:null;
+    if(group&&members.some(o=>group.dueAt<o.orderDate))throw fail(400,'整单预计结款日期不能早于所选商品的下单日期');
+    const previous=s.purchasePrivate?.[order.id]?.balanceGroup||null;
+    savePrivate(order.id,{balanceDue:cents/100});
+    const priv=s.purchasePrivate[order.id];priv.balanceGroup=group;
+    priv.balanceGroupHistory??=[];priv.balanceGroupHistory.push({at:now,actor:stamp({},user,now).actor,previous,current:structuredClone(group)});
+    return {kind:action,purchaseId:order.id,purchaseIds:ids};
+  }
   if(['purchaseReceiptUpdate','purchaseReceiptDelete'].includes(action))return correctPurchaseReceipt(s,action,p,order,user,now,h);
   if(action==='purchaseComplete'){
     if(p.confirmed!==true)throw fail(400,'请确认该批次入库和售后已全部处理完毕');
@@ -86,14 +109,17 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
   }
   if(action==='purchaseSettle'||action==='purchaseReopen'){
     if(user.role!=='admin')throw fail(403,'尾款结清情况仅管理员可维护');
+    const account=purchaseBalanceAccount(s.purchases,s.purchasePrivate,order.id);
+    if(account.ownerId!==order.id)throw fail(409,'该商品共用整单尾款，请到尾款情况统一登记');
     const priv=s.purchasePrivate?.[order.id];
     if(!priv)throw fail(400,'请先补充尾款金额');
     const previous=priv.settlement||null;
     if(action==='purchaseSettle'){
       if(previous?.status==='已结清')throw fail(409,'这笔尾款已标记结清');
       const amountCents=balanceCents(priv.balanceDue);if(amountCents===null)throw fail(400,'请先补充有效尾款金额');
-      const settledAt=date(p.settledAt);if(settledAt>chinaDay(now)||settledAt<order.orderDate)throw fail(400,'实际结清日期须在下单日之后且不能晚于今天');
-      priv.settlement={status:'已结清',amountCents,settledAt,expectedShipAt:order.expectedShipAt||null,dueAt:paymentDueDate(order.expectedShipAt),markedAt:now,actor:stamp({},user,now).actor};
+      const settledAt=date(p.settledAt);if(settledAt>chinaDay(now)||account.orders.some(o=>settledAt<o.orderDate))throw fail(400,'实际结清日期须在下单日之后且不能晚于今天');
+      const balanceGroup=account.group?{...structuredClone(account.group),items:account.orders.map(o=>({id:o.id,skuId:o.skuId,reference:o.reference,quantity:o.quantity,status:o.status,orderDate:o.orderDate,expectedShipAt:o.expectedShipAt,productName:productPresentation(s.skus.find(k=>k.id===o.skuId),context.catalogProducts).fullName}))}:null;
+      priv.settlement={status:'已结清',amountCents,settledAt,expectedShipAt:order.expectedShipAt||null,dueAt:account.group?.dueAt||paymentDueDate(order.expectedShipAt),markedAt:now,actor:stamp({},user,now).actor,...(balanceGroup?{balanceGroup}:{})};
     }else{
       if(previous?.status!=='已结清')throw fail(409,'这笔尾款当前未结清');
       priv.settlement=null;
