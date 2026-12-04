@@ -8,7 +8,7 @@ import {applyWeeklyReceipt} from './weekly-receipt.js?v=20261204-stock-fast-v1';
 import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261204-stock-fast-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
-import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261202-arrival-correction-v1';
+import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261204-purchase-completed-v1';
 import {renderPromotions} from './promotion-ui.js';
 import {showHandoffInbox} from './purchase-handoff-ui.js';
 import {handoffInbox} from './purchase-reconciliation.js';
