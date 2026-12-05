@@ -1,3 +1,4 @@
+import {inventoryPoint} from './inventory-estimate.js?v=20261205-inventory-cutoff-v1';
 import {matchCatalogProduct} from './catalog-match.js';
 
 // The ordering catalog defines physical products. Source archives and observations
@@ -15,7 +16,7 @@ export function inventoryProducts(skus,observations=[],products=[]){
 // A weekly count is a point-in-time observation, never a sum of archived SKUs.
 export function productInventory(group,records){
   const values=group.members.map(k=>records.get(k.id)).filter(Boolean).sort((a,b)=>
-    b.date.localeCompare(a.date)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||Number(b.skuId===group.sku.id)-Number(a.skuId===group.sku.id));
+    Date.parse(inventoryPoint(b))-Date.parse(inventoryPoint(a))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||''))||Number(b.skuId===group.sku.id)-Number(a.skuId===group.sku.id));
   const record=values[0];
   return {record,conflict:record&&values.some(r=>r.date===record.date&&r.available!==record.available)};
 }

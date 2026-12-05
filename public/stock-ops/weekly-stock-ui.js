@@ -1,14 +1,15 @@
-import {inventoryWeek, weeklyInventory} from './weekly-stock.js';
-import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261201-inventory-estimate-v1';
+import {inventoryWeek, weeklyInventory} from './weekly-stock.js?v=20261205-inventory-cutoff-v1';
+import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261205-inventory-cutoff-v1';
 import {bindWeeklySaves} from './weekly-save-ui.js?v=20261204-stock-fast-v1';
-import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261204-stock-fast-v1';
+import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261205-inventory-cutoff-v1';
 import {inventoryGroups} from './inventory-order.js';
-import {inventoryProducts,productInventory} from './inventory-products.js';
+import {inventoryProducts,productInventory} from './inventory-products.js?v=20261205-inventory-cutoff-v1';
 import {productCatalog} from './sales-ui.js';
 import {bindWeeklyList} from './weekly-list-ui.js?v=20261201-weekly-save-v1';
 import {showSkuPicture} from './sku-picture-ui.js';
 
 let selectedWeek = '', allHistory = false;
+const countCutoffs=new Map();
 export function prepareWeeklyBoardView(){selectedWeek='';allHistory=false;}
 export function renderWeeklyStock(api) {
   const {state, $, can, escape, num, textDate, heading, button, table, pill, productCell, skuLabel, csv, command, render} = api;
@@ -24,21 +25,25 @@ export function renderWeeklyStock(api) {
   for(const group of entries){const now=productInventory(group,current),old=productInventory(group,previous);if(now.record)displayed.set(group.sku.id,now.record);if(old.record)prior.set(group.sku.id,old.record);if(now.conflict)conflicts.add(group.sku.id);}
   const editable = can('warehouse', 'operations');
   const recorded = active.filter(k => displayed.has(k.id)).length;
-  const cutoff=week===state.week?beijingInput(new Date().toISOString()):week+'T23:59';
+  const cutoff=countCutoffs.get(week)||(week===state.week?beijingInput(new Date().toISOString()):week+'T23:59:59');
+  countCutoffs.set(week,cutoff);
+  const latestSales=(state.collections||[]).filter(j=>j.status==='已入账').map(j=>j.end).sort().at(-1);
+  const latestShipmentImport=(state.shipmentImports||[]).map(r=>r.through).sort().at(-1);
   const groups=inventoryGroups(active);
   const rows=groups.map(g=>`<tbody data-inventory-group><tr class="inventory-group-heading"><th colspan="6" scope="rowgroup">${editable?`<label class="weekly-group-select"><input type="checkbox" class="weekly-select" data-weekly-group-select aria-label="选择${escape(g.name)}分类">${escape(g.name)}</label>`:escape(g.name)}<small>${g.rows.length} 款</small></th></tr>${g.rows.map(k=>weeklyRow(k,displayed.get(k.id),prior.get(k.id),{escape,editable,num,pill,textDate,product:bySku.get(k.id).product,conflict:conflicts.has(k.id)})).join('')}</tbody>`).join('');
   const shownHistory = history.filter(r => allHistory || inventoryWeek(r.date) === week);
-  const historyTable=records=>table(['库存日期', '款式', '库存数量', '录入时间（北京时间）', '填写人', '备注 / 来源'], records.map(r => [escape(r.date), escape(skuLabel(r.skuId)), num(r.available), escape(textDate(r.updatedAt)), escape(r.actor?.name || '未记录'), `<details><summary>查看来源</summary><p class="weekly-source">${escape(r.source)}</p></details>`]), '这一周还没有库存记录。');
+  const historyTable=records=>table(['库存日期', '款式', '库存数量', '盘点截止（北京时间）', '录入时间（北京时间）', '填写人', '备注 / 来源'], records.map(r => [escape(r.date), escape(skuLabel(r.skuId)), num(r.available), escape(r.countedAt?textDate(r.countedAt):'时间未确认'), escape(textDate(r.updatedAt)), escape(r.actor?.name || '未记录'), `<details><summary>查看来源</summary><p class="weekly-source">${escape(r.source)}</p></details>`]), '这一周还没有库存记录。');
   $('#content').innerHTML = heading('每周库存记录', '库存随时可以盘点、修改并保存，每周六提醒核对；历次人工记录和实际出入库明细保留。', (editable?button('weekly-removed',`已移除商品（${removed.length}）`):'')+button('weekly-export', '导出库存记录 CSV')) + `
     <div class="weekly-toolbar"><label>库存日期（周六）<input id="inventory-week" type="date" min="1970-01-03" step="7" max="${escape(state.week)}" value="${escape(week)}" required></label>
     <label class="weekly-search">查找商品<input id="weekly-search" type="search" placeholder="名称、款式或 SKU"></label>
     <div class="weekly-summary"><span id="weekly-record-count"><strong>${recorded}</strong> 款已记录 · ${active.length - recorded} 款待记录</span><small>所选周六：${escape(week)}${week!==state.week?'（历史周）':''}</small></div></div>
     <p class="hint">每周六提醒核对并进入新一周，上次人工数量保留，本周人工栏留空待填；自动估算继续按出入库计算。选择历史日期可补录或修改；正在填写的内容不会因换周而清空。</p>
-    <div class="weekly-estimate-toolbar"><label>本次盘点截止（北京时间）<input id="weekly-counted-at" type="datetime-local" step="1" data-follow-now="${week===state.week}" value="${escape(cutoff)}" min="${escape(week)}T00:00" max="${beijingInput(new Date().toISOString())}" required></label><p>自动库存 = 最近人工盘点 ＋ 验收合格入库 − 线上已发货 − 批发已发货 − 博主已寄出。按实际发生时间计算，待检与瑕疵不计入；人工栏记录实盘，合格到货更新到自动库存。相差 ≤ 5 件，以人工数量为准；超过 5 件提示复盘并留档。${api.openEvents?'<button type="button" id="weekly-events">查看／登记出入库</button>':''}</p></div>
+    <div class="weekly-estimate-toolbar"><label>本次盘点截止（北京时间）<input id="weekly-counted-at" type="datetime-local" step="1" value="${escape(cutoff)}" min="${escape(week)}T00:00" max="${beijingInput(new Date().toISOString())}" required></label><button id="weekly-use-now" type="button">改为当前时间</button><p>仓内合格实物估算 = 最近人工盘点 ＋ 验收合格入库 − 线上已发货 − 批发已发货 − 博主已寄出。按实际发生时间计算，待检与瑕疵不计入；人工栏记录实盘，合格到货更新到自动库存。盘点截止固定，保存时间不会改变它。数据齐全后再判断盘点差额；未采齐只显示暂差。${api.openEvents?'<button type="button" id="weekly-events">查看／登记出入库</button>':''}</p></div>
+    <p class="hint">当前是已登记流水推算，非实时库存。${latestShipmentImport?'已导入线上发货报表核对截止 '+escape(textDate(latestShipmentImport))+'（见计算明细，仍有待核项目）。':''}最近已入账销售覆盖至 ${escape(latestSales||'尚未采集')}，销售月报不等于实际发货流水；各类出入库完整截止请看“计算明细”。仓管盘点期间若继续出入库，请补齐到同一截止时间后再比较。</p>
     ${editable?'<div class="weekly-save-toolbar"><button class="primary" type="submit" form="weekly-form" id="weekly-save-all">保存本周库存</button><span id="weekly-message" role="status" aria-live="polite">一次保存所有改动；也可在数量下方单独保存这款。</span></div>':''}
     <form id="weekly-form" class="card weekly-stock"><div class="section-heading"><h2>${escape(week)} 库存</h2><span>一款一个数量 · 0 表示已确认无库存</span></div>
     ${editable?`<div class="weekly-bulk-toolbar"><label><input id="weekly-select-all" class="weekly-select" type="checkbox">全选当前筛选结果</label><span id="weekly-selection-count" aria-live="polite">已选择 0 款</span><button type="button" id="weekly-clear-selection">取消选择</button><button type="button" id="weekly-bulk-remove" class="text-danger" disabled>批量删除</button><small>删除后可在“已移除商品”恢复</small></div>`:''}
-    <div class="table-wrap"><table class="inventory-table"><colgroup><col class="inventory-product-column"><col><col><col><col><col></colgroup><thead><tr><th>商品 / 系列</th><th>人工库存</th><th>自动估算／差额</th><th>上次库存</th><th>录入时间 / 填写人</th><th>操作</th></tr></thead>${rows}</table></div><p id="weekly-no-results" class="empty" hidden>没有找到对应商品。</p>
+    <div class="table-wrap"><table class="inventory-table"><colgroup><col class="inventory-product-column"><col><col><col><col><col></colgroup><thead><tr><th>商品 / 系列</th><th>人工库存</th><th>已登记流水推算／暂差</th><th>上次库存</th><th>录入时间 / 填写人</th><th>操作</th></tr></thead>${rows}</table></div><p id="weekly-no-results" class="empty" hidden>没有找到对应商品。</p>
     ${editable ? '<label class="weekly-note">备注（选填）<textarea name="source" placeholder="例如：仓库周六库存表"></textarea></label><p class="hint">只保存新增或修改的数量；留空表示尚未记录，历史数据会保留。</p>' : ''}</form>
     <div class="card weekly-stock"><div class="section-heading"><h2>库存历史记录</h2><button id="weekly-history-toggle" type="button">${allHistory ? '只看所选周' : '查看全部历史'}</button></div>
     <div id="weekly-history-content">${historyTable(shownHistory)}</div></div>`;
@@ -47,6 +52,8 @@ export function renderWeeklyStock(api) {
   api.bindImageFallback?.();
   const ready=()=>{if(form.dataset.dirty==='true'){api.notice('请先保存当前填写的库存数量。',true);return false;}return true;};
   const estimates=bindWeeklyEstimates(api,{form,entries:estimateEntries,displayed});
+  $('#weekly-counted-at').addEventListener('change',()=>countCutoffs.set(week,$('#weekly-counted-at').value));
+  $('#weekly-use-now').onclick=()=>{if(!ready())return;const field=$('#weekly-counted-at');field.value=beijingInput(new Date().toISOString());field.dispatchEvent(new Event('change'));};
   if($('#weekly-events'))$('#weekly-events').onclick=()=>{if(ready())api.openEvents();};
   const selection=editable?bindWeeklyList(api,{form,entries,removed}):null;
   document.querySelectorAll('[data-sku-picture]').forEach(el=>el.onclick=()=>{if(ready())showSkuPicture(api,state.skus.find(k=>k.id===el.dataset.skuPicture));});
@@ -74,7 +81,7 @@ export function renderWeeklyStock(api) {
     allHistory = !allHistory; render();
   };
   const latestHistory=()=>weeklyInventory(api.getState?.()||state,week).history.filter(r=>allHistory||inventoryWeek(r.date)===week);
-  $('#weekly-export').onclick = () => csv('每周库存记录', ['库存日期', 'SKU', '款式', '库存数量', '录入时间（北京时间）', '填写人', '来源'], latestHistory().map(r => [r.date, state.skus.find(k => k.id === r.skuId)?.code, skuLabel(r.skuId), r.available, textDate(r.updatedAt), r.actor?.name, r.source]));
+  $('#weekly-export').onclick = () => csv('每周库存记录', ['库存日期', 'SKU', '款式', '库存数量', '盘点截止（北京时间）', '录入时间（北京时间）', '填写人', '来源'], latestHistory().map(r => [r.date, state.skus.find(k => k.id === r.skuId)?.code, skuLabel(r.skuId), r.available, r.countedAt?textDate(r.countedAt):'时间未确认', textDate(r.updatedAt), r.actor?.name, r.source]));
   if (!editable) {form.onsubmit = e => e.preventDefault(); return;}
   bindWeeklySaves(api,{form,active,displayed,week,getMetadata:estimates.getMetadata,onInput:estimates.update,onSaved(rows,receipt){
     const latest=api.getState?.()||state,{current:updated}=weeklyInventory(latest,week);

@@ -1,3 +1,4 @@
+import {importPlatformShipments} from './inventory-shipments.js';
 import {inventoryProducts} from '../public/stock-ops/inventory-products.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { applySpecial, specialSummary } from './special-aftersales.js';
@@ -17,7 +18,7 @@ export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(role
 const permissions = {
   wholesaleConfirm:wholesaleReviewRoles,wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],wholesaleExtraAdd:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
-  observation: ['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
+  observation: ['admin','operations'], observationCorrect:['admin','operations'], platformShipments:['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
   case: ['admin','operations','warehouse','customer_service'], caseAction: ['admin','warehouse'], issue: ['admin','operations','warehouse','customer_service'],
   specialCase: ['admin','operations','customer_service','warehouse'], specialPlan: ['admin','operations','customer_service'],
   specialAction: ['admin','warehouse'], specialClose: ['admin','operations','customer_service'],
@@ -158,6 +159,15 @@ function apply(s,action,p,user,now,context={}) {
   if(action==='observation') {
     const row={...stamp(p,user,now),skuId:skuExists(s,p.skuId),date:date(p.date),available:number(p.available,'已确认可售库存'),source:required(p.source,'来源及截止说明',2000)};uniqueUpsert(s.observations,row,k=>k.id);return row;
   }
+  if(action==='observationCorrect'){
+    const row=s.observations.find(r=>r.id===p.id);if(!row)throw fail(404,'库存基准不存在');
+    if(!p.expected||row.available!==p.expected.available||(row.countedAt||null)!==(p.expected.countedAt||null)||row.updatedAt!==p.expected.updatedAt)throw fail(409,'这条库存基准已变化，请重新读取后核对');
+    const countedAt=instant(p.countedAt),available=number(p.available,'仓内合格实物数量'),reason=required(p.reason,'更正依据',2000);
+    if(countedAt>now||inventoryWeek(chinaDate(countedAt))!==inventoryWeek(row.date))throw fail(400,'基准截止须在原库存周内且不能晚于现在');
+    const {corrections=[],...before}=structuredClone(row);
+    Object.assign(row,{countedAt,available,basis:'warehouse-good',updatedAt:now,actor:stamp({},user,now).actor,corrections:[...corrections,{at:now,actor:stamp({},user,now).actor,reason,before}]});
+    return row;
+  }
   if(action==='weeklyStock') {
     const day=date(p.date);
     if(inventoryWeek(day)!==day)throw fail(400,'库存日期请选择周六');
@@ -187,6 +197,7 @@ function apply(s,action,p,user,now,context={}) {
     for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'建议复盘库存情况，出现较大的偏差',quantity:row.reconciliation.difference,status:'待核',detail:`自动估算 ${row.reconciliation.expected} 件，人工盘点 ${row.available} 件，相差 ${row.reconciliation.difference} 件。已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
     return rows;
   }
+  if(action==='platformShipments')return importPlatformShipments(s,p,user,now,{fail,required,number,instant,skuExists,stamp});
   if(action==='event')return appendEvent(s,p,user,now);
   if(action==='reverse') {
     const original=s.events.find(e=>e.id===p.eventId);if(!original||original.reverses||original.source)throw fail(400,'关联寄样／售后的流水请先记待核事项；普通流水可冲正');
@@ -279,7 +290,7 @@ function apply(s,action,p,user,now,context={}) {
   }
   if(action==='import') {
     if(!Array.isArray(p.operations)||p.operations.length>2000)throw fail(400,'导入最多2000条');
-    if(p.operations.some(o=>!['sku','monthly','observation','issue','costArchive'].includes(o.action)))throw fail(400,'导入仅允许SKU、月销、库存参考、成本原表与待核事项');
+    if(p.operations.some(o=>!['sku','monthly','observation','observationCorrect','issue','costArchive'].includes(o.action)))throw fail(400,'导入仅允许SKU、月销、库存参考及更正、成本原表与待核事项');
     return p.operations.map(o=>apply(s,o.action,o.data,user,now,context));
   }
   throw fail(400,'不支持的操作');

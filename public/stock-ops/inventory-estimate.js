@@ -3,6 +3,16 @@
 export const INVENTORY_TOLERANCE = 5;
 export const movementLabels = {sale:'线上已发货',offline:'线下批发出库',sample:'博主寄样出库',receipt:'补货入库',return_good:'退货回仓合格',inspect_good:'待检转合格',replacement:'换货／补发',damage:'转坏品',adjust:'其他调整'};
 const time = value => Date.parse(value || '');
+export const inventoryCoverageTypes=Object.keys(movementLabels);
+export function inventoryCoverageStatus(state,memberIds,from,asOf){
+  const start=time(from),end=time(asOf);
+  return inventoryCoverageTypes.map(type=>{
+    const spans=(state.inventoryCoverage||[]).filter(c=>c.type===type&&c.complete===true&&c.source&&(!c.skuIds||memberIds.every(id=>c.skuIds.includes(id))))
+      .map(c=>[time(c.from),time(c.through)]).filter(([a,b])=>Number.isFinite(a)&&Number.isFinite(b)&&b>=a).sort((a,b)=>a[0]-b[0]);
+    let cursor=start;for(const [a,b]of spans){if(a>cursor)break;cursor=Math.max(cursor,b);}
+    return {type,from,through:cursor>start?new Date(Math.min(cursor,end)).toISOString():null,complete:cursor>=end};
+  });
+}
 export function inventoryPoint(record) {
   if (record?.countedAt && Number.isFinite(time(record.countedAt))) return record.countedAt;
   return /^\d{4}-\d{2}-\d{2}$/.test(record?.date||'') ? record.date+'T23:59:59.999+08:00' : null;
@@ -44,17 +54,14 @@ export function inventoryEstimate(state, memberIds, asOf, prepared) {
   if(base.available+Object.values(totals).reduce((a,b)=>a+b,0)<0)pending.push('估算库存为负数，请复盘出入库与盘点基准');
   // Absence of a movement is not proof of zero sales. Coverage is optional and
   // must be explicitly verified for the whole interval; month totals never qualify.
-  for(const type of ['sale','offline','sample']){
-    const spans=(state.inventoryCoverage||[]).filter(c=>c.type===type&&c.complete===true&&c.source&&(!c.skuIds||memberIds.every(id=>c.skuIds.includes(id))))
-      .map(c=>[time(c.from),time(c.through)]).filter(([a,b])=>Number.isFinite(a)&&Number.isFinite(b)&&b>=a).sort((a,b)=>a[0]-b[0]);
-    let cursor=start;for(const [a,b]of spans){if(a>cursor)break;cursor=Math.max(cursor,b);}
-    if(cursor<end)pending.push(movementLabels[type]+'数据待补／核对');
-  }
-  return {value:base.available+Object.values(totals).reduce((a,b)=>a+b,0),base,baseAt:inventoryPoint(base),asOf,totals,movements:movements.sort((a,b)=>time(a.at)-time(b.at)),pending:[...new Set(pending)],complete:pending.length===0};
+  const coverage=inventoryCoverageStatus(state,memberIds,inventoryPoint(base),asOf);
+  for(const c of coverage)if(!c.complete)pending.push(movementLabels[c.type]+'数据待补／核对');
+  return {value:base.available+Object.values(totals).reduce((a,b)=>a+b,0),base,baseAt:inventoryPoint(base),asOf,totals,coverage,movements:movements.sort((a,b)=>time(a.at)-time(b.at)),pending:[...new Set(pending)],complete:pending.length===0};
 }
 export function inventoryComparison(estimate,actual){
   if(actual===''||actual===null||actual===undefined||!Number.isSafeInteger(Number(actual))||Number(actual)<0)return null;
   if(estimate.value===null)return {status:'no-baseline',difference:null,withinTolerance:null,message:'首次人工盘点，保存后作为计算起点'};
   const difference=Number(actual)-estimate.value,withinTolerance=Math.abs(difference)<=INVENTORY_TOLERANCE;
+  if(estimate.complete===false)return {status:'pending-data',difference,withinTolerance:null,message:`与已登记流水暂差 ${difference} 件；数据未齐，暂不判定盘盈盘亏`};
   return {status:withinTolerance?'within-tolerance':'review',difference,withinTolerance,message:withinTolerance?`相差 ${Math.abs(difference)} 件，保存后以人工数量为准`:`建议复盘库存情况，出现较大的偏差：人工比估算${difference>0?'多':'少'} ${Math.abs(difference)} 件`};
 }

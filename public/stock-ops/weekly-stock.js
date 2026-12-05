@@ -1,3 +1,4 @@
+import {inventoryPoint} from './inventory-estimate.js?v=20261205-inventory-cutoff-v1';
 // Inventory dates describe the stock week; updatedAt describes when it was entered.
 // Neither is a receipt/quality-control balance.
 export function inventoryWeek(date) {
@@ -10,7 +11,7 @@ export function inventoryWeek(date) {
 
 export function inventoryRecords(state) {
   return (state.observations || []).filter(r => inventoryWeek(r.date)).slice().sort((a, b) =>
-    b.date.localeCompare(a.date) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    Date.parse(inventoryPoint(b))-Date.parse(inventoryPoint(a)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 }
 
 export function weeklyInventory(state, week) {

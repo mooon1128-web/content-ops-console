@@ -19,7 +19,7 @@ test('confirmed compact receipt produces the same workspace as a full refresh, w
   const receipt=stockCommandReceipt(c,result),current=workspaceView(stockView(s,user,new Date(now)));
   const patched=applyWeeklyReceipt(current,receipt),expected=workspaceView(stockView(result.state,user,new Date(now)));
   assert.deepEqual(patched,expected);assert.deepEqual(s,before);assert.equal(patched.balances[1].reported,true);
-  assert.equal(patched.issues.length,1);assert.equal(patched.observations.at(-1).available,0);
+  assert.equal(patched.issues.length,0);assert.equal(patched.observations.at(-2).reconciliation.status,'pending-data');assert.equal(patched.observations.at(-1).available,0);
   assert.doesNotMatch(JSON.stringify(receipt),/private|secret|costWorkbook|purchasePrivate|requests/);
   assert.equal(applyWeeklyReceipt(patched,receipt),patched);assert.equal(patched.observations.length,3);
  }

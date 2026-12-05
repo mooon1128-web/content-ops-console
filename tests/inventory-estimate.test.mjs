@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {inventoryEstimate,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
+import {inventoryEstimate,inventoryComparison,inventoryCoverageTypes} from '../public/stock-ops/inventory-estimate.js';
 import {emptyStock,transact} from '../content-ops/stock-model.js';
 
 const start='2026-11-28T10:00:00.000Z',end='2026-12-01T09:00:00.000Z';
 const baseline={id:'base',skuId:'a',date:'2026-11-28',countedAt:start,available:100,updatedAt:'2026-12-01T01:00:00Z'};
 const event=(type,good,extra={})=>({id:randomUUID(),type,skuId:'a',warehouse:'主仓',at:'2026-11-29T00:00:00Z',delta:{good},...extra});
-const state=()=>({...emptyStock(),skus:[{id:'a',name:'A',code:'A',warehouse:'主仓'}],observations:[baseline]});
+const state=()=>({...emptyStock(),skus:[{id:'a',name:'A',code:'A',warehouse:'主仓'}],observations:[structuredClone(baseline)]});
 const admin={id:'test',role:'admin',name:'测试'};
 const save=(s,available,extra={})=>transact(s,{action:'weeklyStock',requestId:randomUUID(),revision:s.revision,data:{date:'2026-11-28',countedAt:end,rows:[{skuId:'a',available}],...extra}},admin,{now:end}).state;
 
@@ -40,7 +40,7 @@ test('inclusive five-unit tolerance, larger positive and negative gaps, zero and
  for(const actual of ['',null,undefined,-1,1.5])assert.equal(inventoryComparison(e,actual),null);
 });
 test('coverage must span the actual interval, and missing dates or negative estimates stay visible',()=>{
- const s=state();s.inventoryCoverage=['sale','offline','sample'].map(type=>({type,from:start,through:end,complete:true,source:'已核实实际出入库'}));
+ const s=state();s.inventoryCoverage=inventoryCoverageTypes.map(type=>({type,from:start,through:end,complete:true,source:'已核实实际出入库'}));
  assert.equal(inventoryEstimate(s,['a'],end).complete,true);
  s.inventoryCoverage[0].from='2026-11-29T00:00:00Z';assert.equal(inventoryEstimate(s,['a'],end).complete,false);
  s.events=[event('sale',-101)];assert.equal(inventoryEstimate(s,['a'],end).value,-1);
@@ -48,13 +48,13 @@ test('coverage must span the actual interval, and missing dates or negative esti
  assert.equal(inventoryEstimate(s,['missing'],end).value,null);
 });
 test('server recomputes expected quantity, keeps count history, and accepts small manual difference as next baseline',()=>{
- const s=state();s.events=[event('sale',-20)];const out=save(s,75,{expected:999});
+ const s=state();s.inventoryCoverage=inventoryCoverageTypes.map(type=>({type,from:start,through:end,complete:true,source:'测试已核对'}));s.events=[event('sale',-20)];const out=save(s,75,{expected:999});
  const row=out.observations.at(-1);assert.equal(row.reconciliation.expected,80);assert.equal(row.reconciliation.difference,-5);assert.equal(row.reconciliation.status,'within-tolerance');
  assert.equal(row.countedAt,end);assert.equal(out.observations.length,2);assert.equal(out.issues.length,0);
  assert.equal(inventoryEstimate(out,['a'],'2026-12-01T10:00:00Z').value,75);assert.deepEqual(s.observations,[baseline]);
 });
 test('large difference creates a review warning without losing manual count or its audit trail',()=>{
- const s=state(),out=save(s,94),row=out.observations.at(-1);
+ const s=state();s.inventoryCoverage=inventoryCoverageTypes.map(type=>({type,from:start,through:end,complete:true,source:'测试已核对'}));const out=save(s,94),row=out.observations.at(-1);
  assert.equal(row.available,94);assert.equal(row.reconciliation.status,'review');assert.equal(out.issues.length,1);
  assert.match(out.issues[0].title,/建议复盘库存情况/);assert.equal(out.issues[0].quantity,-6);assert.equal(out.audit.at(-1).action,'weeklyStock');
  assert.equal(inventoryEstimate(out,['a'],end).value,94);

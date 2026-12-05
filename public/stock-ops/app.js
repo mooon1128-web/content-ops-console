@@ -3,10 +3,10 @@ import {visibleWorkspaceTabs,defaultWorkspaceTab,workspaceSection} from './works
 import {warehouseTasks,renderTaskBoard} from './task-board.js?v=20261202-task-board-v1';
 import {renderWholesale,renderWholesaleBanner,openWholesaleOrder,prepareWholesaleBoardView} from './wholesale-ui.js?v=20261204-stock-fast-v1';
 import {previousCompleteMonth,canEditCollectionPeriod} from './collection-period.js';
-import {inventoryWeek} from './weekly-stock.js';
+import {inventoryWeek} from './weekly-stock.js?v=20261205-inventory-cutoff-v1';
 import {applyWeeklyReceipt} from './weekly-receipt.js?v=20261204-stock-fast-v1';
 import {applyShipmentReceipt} from './shipment-receipt.js?v=20261204-shipment-fast-v1';
-import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261204-stock-fast-v1';
+import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261205-inventory-cutoff-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
 import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261204-balance-group-v1';
