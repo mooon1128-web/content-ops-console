@@ -24,7 +24,7 @@ test('late imported movements use actual event time; baseline boundary excluded;
  const s=seed();s.observations=[{...s.observations[0],countedAt:from}];
  s.events=[{id:'before',skuId:'a',type:'sale',at:from,delta:{good:-3}},{id:'after',skuId:'a',type:'sale',at:'2026-11-28T08:44:01Z',updatedAt:now,delta:{good:-4}},{id:'arrival',skuId:'a',type:'receipt',at:'2026-11-29T00:00:00Z',quantity:12,delta:{good:10,hold:2}},{id:'offline',skuId:'a',type:'offline',at:'2026-11-29T00:00:01Z',quantity:5,delta:{good:-5}},{id:'future',skuId:'a',type:'sale',at:'2026-12-05T09:00:00Z',delta:{good:-20}}];
  s.monthly=[{skuId:'a',net:900}];s.wholesaleOrders=[{lines:[{skuId:'a',quantity:100}]}];
- const e=inventoryEstimate(s,['a'],now);assert.equal(e.value,101);assert.equal(e.totals.receipt,10);assert.equal(e.totals.offline,-5);assert.equal(inventoryComparison(e,70).status,'pending-data');
+ const e=inventoryEstimate(s,['a'],now);assert.equal(e.value,101);assert.equal(e.totals.receipt,10);assert.equal(e.totals.offline,-5);assert.equal(inventoryComparison(e,70).status,'review');
 });
 test('outbound coverage cannot imply arrivals complete; gaps and SKU scope remain pending',()=>{
  const s=seed();s.inventoryCoverage=inventoryCoverageTypes.filter(t=>t!=='receipt').map(type=>({type,from,through:now,complete:true,source:'verified'}));

@@ -1,6 +1,7 @@
 // Weekly observations are physical-count baselines, not sales totals. Only dated
 // shipment/warehouse movements after the baseline can change an estimate.
 export const INVENTORY_TOLERANCE = 5;
+export const INVENTORY_REVIEW_LABEL = '【差值过大，管理员需要审核】';
 export const movementLabels = {sale:'线上已发货',offline:'线下批发出库',sample:'博主寄样出库',receipt:'补货入库',return_good:'退货回仓合格',inspect_good:'待检转合格',replacement:'换货／补发',damage:'转坏品',adjust:'其他调整'};
 const time = value => Date.parse(value || '');
 export const inventoryCoverageTypes=Object.keys(movementLabels);
@@ -71,9 +72,17 @@ export function inventoryEstimate(state, memberIds, asOf, prepared) {
 }
 export function inventoryComparison(estimate,actual){
   if(actual===''||actual===null||actual===undefined||!Number.isSafeInteger(Number(actual))||Number(actual)<0)return null;
-  if(estimate.value===null)return {status:'no-baseline',difference:null,withinTolerance:null,message:'首次人工盘点，保存后作为计算起点'};
-  if(estimate.range)return {status:'pending-data',difference:null,withinTolerance:null,message:`已登记流水推算为 ${estimate.range.min} 至 ${estimate.range.max} 件；同日出库与盘点先后待核，暂不判定盘盈盘亏`};
+  if(estimate.value===null)return {status:'no-baseline',difference:null,withinTolerance:null,requiresAdminReview:false,message:'首次人工盘点，保存后作为计算起点'};
+  if(estimate.range){
+    const {min,max}=estimate.range;
+    // A date-only movement gives a range, not an exact discrepancy. Flag only
+    // when the count is more than five units outside every possible estimate.
+    const reviewDifference=Number(actual)<min?Number(actual)-min:Number(actual)>max?Number(actual)-max:0;
+    const requiresAdminReview=Math.abs(reviewDifference)>INVENTORY_TOLERANCE;
+    return {status:requiresAdminReview?'review':'pending-data',difference:null,reviewDifference,withinTolerance:null,requiresAdminReview,message:`${requiresAdminReview?INVENTORY_REVIEW_LABEL+' ':''}已登记流水推算为 ${min} 至 ${max} 件；${requiresAdminReview?`人工盘点至少相差 ${Math.abs(reviewDifference)} 件，可正常保存。`:''}同日出库与盘点先后待核，暂不判定盘盈盘亏`};
+  }
   const difference=Number(actual)-estimate.value,withinTolerance=Math.abs(difference)<=INVENTORY_TOLERANCE;
-  if(estimate.complete===false)return {status:'pending-data',difference,withinTolerance:null,message:`与已登记流水暂差 ${difference} 件；数据未齐，暂不判定盘盈盘亏`};
-  return {status:withinTolerance?'within-tolerance':'review',difference,withinTolerance,message:withinTolerance?`相差 ${Math.abs(difference)} 件，保存后以人工数量为准`:`建议复盘库存情况，出现较大的偏差：人工比估算${difference>0?'多':'少'} ${Math.abs(difference)} 件`};
+  if(!withinTolerance)return {status:'review',difference,withinTolerance,requiresAdminReview:true,message:`${INVENTORY_REVIEW_LABEL} 人工比估算${difference>0?'多':'少'} ${Math.abs(difference)} 件，可正常保存。${estimate.complete===false?'数据未齐，差额仅供核查，暂不判定盘盈盘亏。':''}`};
+  if(estimate.complete===false)return {status:'pending-data',difference,withinTolerance:null,requiresAdminReview:false,message:`与已登记流水暂差 ${difference} 件；数据未齐，暂不判定盘盈盘亏`};
+  return {status:'within-tolerance',difference,withinTolerance,requiresAdminReview:false,message:`相差 ${Math.abs(difference)} 件，保存后以人工数量为准`};
 }

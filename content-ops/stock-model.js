@@ -194,7 +194,7 @@ function apply(s,action,p,user,now,context={}) {
     });
     // Append corrections as new records so both the stock date and entry history survive.
     s.observations.push(...rows);
-    for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'建议复盘库存情况，出现较大的偏差',quantity:row.reconciliation.difference,status:'待核',detail:`自动估算 ${row.reconciliation.expected} 件，人工盘点 ${row.available} 件，相差 ${row.reconciliation.difference} 件。已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
+    for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'差值过大，管理员需要审核',quantity:row.reconciliation.difference??row.reconciliation.reviewDifference,status:'待核',detail:`人工盘点 ${row.available} 件。${row.reconciliation.message} 已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
     return rows;
   }
   if(action==='platformShipments')return importPlatformShipments(s,p,user,now,{fail,required,number,instant,skuExists,stamp});

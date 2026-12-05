@@ -34,7 +34,7 @@ test('same physical product archives are one baseline; movements across aliases 
 test('inclusive five-unit tolerance, larger positive and negative gaps, zero and first count',()=>{
  const e={value:100};for(const actual of [95,100,105])assert.equal(inventoryComparison(e,actual).withinTolerance,true);
  for(const actual of [94,106])assert.equal(inventoryComparison(e,actual).status,'review');
- assert.match(inventoryComparison(e,106).message,/建议复盘库存情况，出现较大的偏差/);
+ assert.match(inventoryComparison(e,106).message,/【差值过大，管理员需要审核】/);
  assert.equal(inventoryComparison({value:0},0).withinTolerance,true);
  assert.equal(inventoryComparison({value:null},0).status,'no-baseline');
  for(const actual of ['',null,undefined,-1,1.5])assert.equal(inventoryComparison(e,actual),null);
@@ -56,8 +56,35 @@ test('server recomputes expected quantity, keeps count history, and accepts smal
 test('large difference creates a review warning without losing manual count or its audit trail',()=>{
  const s=state();s.inventoryCoverage=inventoryCoverageTypes.map(type=>({type,from:start,through:end,complete:true,source:'测试已核对'}));const out=save(s,94),row=out.observations.at(-1);
  assert.equal(row.available,94);assert.equal(row.reconciliation.status,'review');assert.equal(out.issues.length,1);
- assert.match(out.issues[0].title,/建议复盘库存情况/);assert.equal(out.issues[0].quantity,-6);assert.equal(out.audit.at(-1).action,'weeklyStock');
+ assert.match(out.issues[0].title,/差值过大，管理员需要审核/);assert.equal(out.issues[0].quantity,-6);assert.equal(out.audit.at(-1).action,'weeklyStock');
  assert.equal(inventoryEstimate(out,['a'],end).value,94);
+});
+test('incomplete movements never block a physical count and still flag an absolute gap over five',()=>{
+ for(const available of [0,94,95,100,105,106,10000]){
+  const s=state(),out=save(s,available,{rows:[{skuId:'a',available,reconciliation:{expected:available,status:'within-tolerance'}}]}),row=out.observations.at(-1);
+  const review=Math.abs(available-100)>5;
+  assert.equal(row.available,available);assert.equal(row.reconciliation.complete,false);
+  assert.equal(row.reconciliation.expected,100);assert.equal(row.reconciliation.difference,available-100);
+  assert.equal(row.reconciliation.requiresAdminReview,review);assert.equal(out.issues.length,review?1:0);
+  assert.equal(row.reconciliation.status,review?'review':'pending-data');
+  if(review){assert.match(row.reconciliation.message,/【差值过大，管理员需要审核】/);assert.match(row.reconciliation.message,/暂不判定盘盈盘亏/);}
+  assert.equal(inventoryEstimate(out,['a'],end).value,available);
+  assert.equal(out.observations[0].available,100);
+ }
+ assert.equal(inventoryComparison({value:-26,complete:false},0).requiresAdminReview,true);
+ assert.equal(inventoryComparison({value:null,complete:false},10000).requiresAdminReview,false);
+});
+test('uncertain shipment timing only flags counts more than five outside the entire estimate range',()=>{
+ const e={value:100,range:{min:80,max:100},complete:false};
+ for(const actual of [75,80,95,100,105]){
+  const c=inventoryComparison(e,actual);assert.equal(c.status,'pending-data');assert.equal(c.requiresAdminReview,false);assert.equal(c.difference,null);
+ }
+ for(const [actual,gap]of [[74,-6],[106,6]]){
+  const c=inventoryComparison(e,actual);assert.equal(c.status,'review');assert.equal(c.requiresAdminReview,true);assert.equal(c.difference,null);assert.equal(c.reviewDifference,gap);assert.match(c.message,/至少相差 6 件，可正常保存/);
+ }
+ const s=state();s.events=[event('sample',-20,{at:undefined,occurredOn:'2026-11-28',timePrecision:'day',quantity:20})];
+ const out=save(s,74),row=out.observations.at(-1);
+ assert.deepEqual(row.reconciliation.range,{min:80,max:100});assert.equal(row.available,74);assert.equal(out.issues[0].quantity,-6);assert.match(out.issues[0].detail,/至少相差 6 件/);
 });
 test('invalid or future cutoffs and a bad batch do not modify the original inventory',()=>{
  const s=state(),before=structuredClone(s);

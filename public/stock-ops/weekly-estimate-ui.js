@@ -1,5 +1,5 @@
-import {createInventoryEstimator,inventoryComparison,movementLabels} from './inventory-estimate.js?v=20261205-sample-dates-v1';
-import {inventoryWeek} from './weekly-stock.js?v=20261205-sample-dates-v1';
+import {createInventoryEstimator,inventoryComparison,movementLabels} from './inventory-estimate.js?v=20261205-count-review-v1';
+import {inventoryWeek} from './weekly-stock.js?v=20261205-count-review-v1';
 
 export const estimateLabel=(e,num)=>e.range?`${num(e.range.min)}–${num(e.range.max)}`:e.value===null?'—':num(e.value);
 const movementDate=(m,textDate)=>m.timePrecision==='day'?m.occurredOn+'（时分未知）':textDate(m.at);
