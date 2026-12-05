@@ -1,6 +1,6 @@
 import {productPresentation,productCatalog} from './sales-ui.js';
-import {inventoryProducts} from './inventory-products.js?v=20261205-inventory-cutoff-v1';
-import {inventoryRecords} from './weekly-stock.js?v=20261205-inventory-cutoff-v1';
+import {inventoryProducts} from './inventory-products.js?v=20261205-sample-dates-v1';
+import {inventoryRecords} from './weekly-stock.js?v=20261205-sample-dates-v1';
 
 export function weeklyRow(k,record,old,{escape,editable,num,pill,textDate,product,conflict=false}){
   const p=productPresentation(k),title=p.spec||p.name,series=p.spec?p.name:k.category||'';

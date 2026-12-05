@@ -32,35 +32,47 @@ export function inventoryEstimate(state, memberIds, asOf, prepared) {
     .sort((a,b)=>time(inventoryPoint(b))-time(inventoryPoint(a))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
   const base=records[0], totals=Object.fromEntries(Object.keys(movementLabels).map(k=>[k,0]));
   if(!base)return {value:null,base:null,asOf,totals,movements:[],pending:['尚无人工库存基准'],complete:false};
-  const start=time(inventoryPoint(base)), movements=[],seen=new Map(),pending=[];
+  const start=time(inventoryPoint(base)), movements=[],uncertainMovements=[],seen=new Map(),pending=[];
   if(!base.countedAt)pending.push('旧库存只有日期，暂按当天结束计算');
   if(records.some(r=>time(inventoryPoint(r))===start&&r.skuId!==base.skuId&&r.available!==base.available))pending.push('同款历史档案数量冲突');
   const original=prepared?.original||new Map((state.events||[]).map(e=>[e.id,e]));
   // A collection may provide exact shipment evidence, independently of net sales.
   for(const e of prepared?.events||[...(state.events||[]),...shipmentEvents(state)]){
-    const at=time(e.at);if(!ids.has(e.skuId)||!(at>start&&at<=end))continue;
+    const at=time(e.at),dayOnly=e.timePrecision==='day'&&/^\d{4}-\d{2}-\d{2}$/.test(e.occurredOn||'');
+    const earliest=dayOnly?time(e.occurredOn+'T00:00:00+08:00'):at;
+    const latest=dayOnly?Math.min(time(e.occurredOn+'T23:59:59.999+08:00'),time(e.updatedAt)||Infinity):at;
+    if(!ids.has(e.skuId)||latest<=start||earliest>end||!Number.isFinite(earliest)||!Number.isFinite(latest))continue;
     if(e.type==='reverse'&&(!original.has(e.reverses)||time(original.get(e.reverses).at)<=start)){pending.push('基准之前的流水冲正需复核，未自动重复调整库存');continue;}
     const type=e.type==='reverse'?original.get(e.reverses)?.type:e.type;
     const delta=e.delta?.good;
     if(!Number.isSafeInteger(delta)){pending.push('出入库数量尚未核实');continue;}
     if(!delta)continue; // Reservations, refunds and goods awaiting inspection are not sellable stock.
     const key=e.reverses?'reverse:'+e.reverses:JSON.stringify([e.warehouse||'主仓',type,e.ref||e.id]);
-    const fingerprint=JSON.stringify([at,delta]);
+    const fingerprint=JSON.stringify([earliest,latest,delta]);
     if(seen.has(key)){if(seen.get(key)!==fingerprint)pending.push('同一出入库单据数据冲突');continue;}
     seen.set(key,fingerprint);
-    const bucket=Object.hasOwn(totals,type)?type:'adjust';totals[bucket]+=delta;
-    movements.push({id:e.id,at:e.at,type:bucket,delta,ref:e.ref||'',note:e.note||e.source?.name||''});
+    const bucket=Object.hasOwn(totals,type)?type:'adjust';
+    const movement={id:e.id,at:e.at,occurredOn:e.occurredOn,timePrecision:e.timePrecision,type:bucket,delta,ref:e.ref||'',note:e.note||e.source?.name||''};
+    if(earliest<=start||latest>end){
+      uncertainMovements.push(movement);
+      pending.push(`${e.occurredOn} 的${movementLabels[bucket]} ${Math.abs(delta)} 件只有日期，与盘点或计算截止同日，先后待核`);
+      continue;
+    }
+    totals[bucket]+=delta;movements.push(movement);
   }
   if(base.available+Object.values(totals).reduce((a,b)=>a+b,0)<0)pending.push('估算库存为负数，请复盘出入库与盘点基准');
   // Absence of a movement is not proof of zero sales. Coverage is optional and
   // must be explicitly verified for the whole interval; month totals never qualify.
   const coverage=inventoryCoverageStatus(state,memberIds,inventoryPoint(base),asOf);
   for(const c of coverage)if(!c.complete)pending.push(movementLabels[c.type]+'数据待补／核对');
-  return {value:base.available+Object.values(totals).reduce((a,b)=>a+b,0),base,baseAt:inventoryPoint(base),asOf,totals,coverage,movements:movements.sort((a,b)=>time(a.at)-time(b.at)),pending:[...new Set(pending)],complete:pending.length===0};
+  const value=base.available+Object.values(totals).reduce((a,b)=>a+b,0);
+  const range=uncertainMovements.length?{min:value+uncertainMovements.reduce((n,m)=>n+Math.min(0,m.delta),0),max:value+uncertainMovements.reduce((n,m)=>n+Math.max(0,m.delta),0)}:null;
+  return {value,range,uncertainMovements,base,baseAt:inventoryPoint(base),asOf,totals,coverage,movements:movements.sort((a,b)=>time(a.at)-time(b.at)),pending:[...new Set(pending)],complete:pending.length===0};
 }
 export function inventoryComparison(estimate,actual){
   if(actual===''||actual===null||actual===undefined||!Number.isSafeInteger(Number(actual))||Number(actual)<0)return null;
   if(estimate.value===null)return {status:'no-baseline',difference:null,withinTolerance:null,message:'首次人工盘点，保存后作为计算起点'};
+  if(estimate.range)return {status:'pending-data',difference:null,withinTolerance:null,message:`已登记流水推算为 ${estimate.range.min} 至 ${estimate.range.max} 件；同日出库与盘点先后待核，暂不判定盘盈盘亏`};
   const difference=Number(actual)-estimate.value,withinTolerance=Math.abs(difference)<=INVENTORY_TOLERANCE;
   if(estimate.complete===false)return {status:'pending-data',difference,withinTolerance:null,message:`与已登记流水暂差 ${difference} 件；数据未齐，暂不判定盘盈盘亏`};
   return {status:withinTolerance?'within-tolerance':'review',difference,withinTolerance,message:withinTolerance?`相差 ${Math.abs(difference)} 件，保存后以人工数量为准`:`建议复盘库存情况，出现较大的偏差：人工比估算${difference>0?'多':'少'} ${Math.abs(difference)} 件`};

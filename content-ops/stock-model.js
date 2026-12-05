@@ -188,7 +188,7 @@ function apply(s,action,p,user,now,context={}) {
         const members=groups.find(g=>g.members.some(k=>k.id===skuId))?.members.map(k=>k.id)||[skuId];
         const estimate=estimateInventory(members,countedAt),comparison=inventoryComparison(estimate,available);
         row.countedAt=countedAt;
-        row.reconciliation={...comparison,expected:estimate.value,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
+        row.reconciliation={...comparison,expected:estimate.value,range:estimate.range,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
       }
       return row;
     });
@@ -208,10 +208,28 @@ function apply(s,action,p,user,now,context={}) {
     const b=balance(s,row.skuId,row.warehouse,at);if(b){const g=b.good+row.delta.good,r=b.reserved+row.delta.reserved,h=b.hold+row.delta.hold;if(g<0||r<0||h<0||r>g)throw fail(422,'冲正后库存不合法，请核对后续流水');}s.events.push(row);return row;
   }
   if(action==='sample') {
+    if(p.rows!==undefined){
+      if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>200||p.rows.some(r=>!r||r.rows!==undefined))throw fail(400,'寄样批次须包含 1 至 200 条商品出库');
+      return p.rows.map(row=>apply(s,'sample',row,user,now,context));
+    }
     const placement=context.placements?.find(x=>String(x.id)===String(p.placementId));if(!placement)throw fail(400,'找不到原推广记录，请刷新寄样任务');
     const sku=s.skus.find(k=>k.id===p.skuId);if(!sku)throw fail(400,'请指定实际寄样SKU');
     const shipment=required(p.shipment,'本次寄样出库单号');
-    return appendEvent(s,{...p,type:'sample',ref:`sample:${placement.id}:${shipment}`,source:{kind:'sample',placementId:String(placement.id),shipment,creator:text(placement.creator),product:text(placement.product)},note:required(p.note,'实际寄出依据',2000)},user,now,true);
+    if(s.events.some(e=>e.type==='sample'&&e.skuId===p.skuId&&e.warehouse===p.warehouse&&e.source?.shipment===shipment&&!s.events.some(r=>r.reverses===e.id)))throw fail(409,'同一快递单的该商品已登记，不能重复扣减');
+    let occurredOn=null,at=p.at;
+    if(p.occurredOn){
+      if(p.at)throw fail(400,'请填写实际出库时间或仅日期，不能同时填写');
+      occurredOn=date(p.occurredOn);
+      if(occurredOn>chinaDate(now))throw fail(400,'尚未发生的寄样不能提前登记');
+      const dayStart=instant(occurredOn+'T00:00:00+08:00');
+      // at is only an ordering anchor for date-only evidence, never an invented
+      // shipment clock time. Estimation uses the entire possible interval.
+      at=new Date(Math.min(Date.parse(occurredOn+'T23:59:59.999+08:00'),Date.parse(now))).toISOString();
+      if(s.snapshots.some(x=>x.skuId===p.skuId&&x.warehouse===p.warehouse&&x.at>=dayStart))throw fail(409,'寄样日期与实物盘点重叠或更早，请核实具体时间后登记');
+    }
+    const row=appendEvent(s,{...p,at,type:'sample',ref:`sample:${placement.id}:${shipment}`,source:{kind:'sample',placementId:String(placement.id),shipment,creator:text(placement.creator),product:text(placement.product)},note:required(p.note,'实际寄出依据',2000)},user,now,true);
+    if(occurredOn)Object.assign(row,{occurredOn,timePrecision:'day'});
+    return row;
   }
   if(action==='case') {
     const row={...stamp({},user,now),reference:required(p.reference,'售后单号'),order:required(p.order,'原订单号'),channel:required(p.channel,'平台'),skuId:skuExists(s,p.skuId),replacementSkuId:skuExists(s,p.replacementSkuId||p.skuId),replacementQty:number(p.replacementQty,'需补发件数'),returnQty:number(p.returnQty,'应退回件数'),reason:required(p.reason,'售后原因',2000),status:'处理中'};

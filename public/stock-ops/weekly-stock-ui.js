@@ -1,9 +1,9 @@
-import {inventoryWeek, weeklyInventory} from './weekly-stock.js?v=20261205-inventory-cutoff-v1';
-import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261205-inventory-cutoff-v1';
+import {inventoryWeek, weeklyInventory} from './weekly-stock.js?v=20261205-sample-dates-v1';
+import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261205-sample-dates-v1';
 import {bindWeeklySaves} from './weekly-save-ui.js?v=20261204-stock-fast-v1';
-import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261205-inventory-cutoff-v1';
+import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261205-sample-dates-v1';
 import {inventoryGroups} from './inventory-order.js';
-import {inventoryProducts,productInventory} from './inventory-products.js?v=20261205-inventory-cutoff-v1';
+import {inventoryProducts,productInventory} from './inventory-products.js?v=20261205-sample-dates-v1';
 import {productCatalog} from './sales-ui.js';
 import {bindWeeklyList} from './weekly-list-ui.js?v=20261201-weekly-save-v1';
 import {showSkuPicture} from './sku-picture-ui.js';

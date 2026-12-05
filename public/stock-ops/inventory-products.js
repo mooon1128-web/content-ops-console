@@ -1,4 +1,4 @@
-import {inventoryPoint} from './inventory-estimate.js?v=20261205-inventory-cutoff-v1';
+import {inventoryPoint} from './inventory-estimate.js?v=20261205-sample-dates-v1';
 import {matchCatalogProduct} from './catalog-match.js';
 
 // The ordering catalog defines physical products. Source archives and observations

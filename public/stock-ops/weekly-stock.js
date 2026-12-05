@@ -1,4 +1,4 @@
-import {inventoryPoint} from './inventory-estimate.js?v=20261205-inventory-cutoff-v1';
+import {inventoryPoint} from './inventory-estimate.js?v=20261205-sample-dates-v1';
 // Inventory dates describe the stock week; updatedAt describes when it was entered.
 // Neither is a receipt/quality-control balance.
 export function inventoryWeek(date) {
