@@ -9,7 +9,7 @@ const baseline={id:'base',skuId:'a',date:'2026-11-28',countedAt:start,available:
 const event=(type,good,extra={})=>({id:randomUUID(),type,skuId:'a',warehouse:'主仓',at:'2026-11-29T00:00:00Z',delta:{good},...extra});
 const state=()=>({...emptyStock(),skus:[{id:'a',name:'A',code:'A',warehouse:'主仓'}],observations:[structuredClone(baseline)]});
 const admin={id:'test',role:'admin',name:'测试'};
-const save=(s,available,extra={})=>transact(s,{action:'weeklyStock',requestId:randomUUID(),revision:s.revision,data:{date:'2026-11-28',countedAt:end,rows:[{skuId:'a',available}],...extra}},admin,{now:end}).state;
+const save=(s,available,extra={})=>transact(s,{action:'weeklyStock',requestId:randomUUID(),revision:s.revision,data:{date:'2026-11-28',countedAt:end,rows:[{skuId:'a',available,reviewReason:'测试实盘核对，出入库资料待补'}],...extra}},admin,{now:end}).state;
 
 test('estimate follows dated physical movements, not payment, net sales, reservations or refund amounts',()=>{
  const s=state();s.monthly=[{skuId:'a',paid:1000,refund:10,net:990}];
@@ -61,7 +61,7 @@ test('large difference creates a review warning without losing manual count or i
 });
 test('incomplete movements never block a physical count and still flag an absolute gap over five',()=>{
  for(const available of [0,94,95,100,105,106,10000]){
-  const s=state(),out=save(s,available,{rows:[{skuId:'a',available,reconciliation:{expected:available,status:'within-tolerance'}}]}),row=out.observations.at(-1);
+  const s=state(),out=save(s,available,{rows:[{skuId:'a',available,reviewReason:'测试实盘核对',reconciliation:{expected:available,status:'within-tolerance'}}]}),row=out.observations.at(-1);
   const review=Math.abs(available-100)>5;
   assert.equal(row.available,available);assert.equal(row.reconciliation.complete,false);
   assert.equal(row.reconciliation.expected,100);assert.equal(row.reconciliation.difference,available-100);

@@ -19,7 +19,7 @@ test('Saturday inventory retains imported date and entry time without inventing 
   assert.equal(stockView(s,warehouse,new Date(now)).balances[0].reported,true);
   assert.equal(record.date,'2026-11-28');assert.equal(record.updatedAt,now);assert.equal(record.actor.id,'admin');
   assert.equal(balance(s,'sku','主仓'),null);assert.equal(s.snapshots.length,0);assert.equal(s.events.length,0);
-  s=run(s,'weeklyStock',{date:'2026-11-28',rows:[{skuId:'sku',available:0}]},warehouse,'2026-12-01T02:01:00.000Z');
+  s=run(s,'weeklyStock',{date:'2026-11-28',countedAt:now,rows:[{skuId:'sku',available:0,reviewReason:'测试实际无库存'}]},warehouse,'2026-12-01T02:01:00.000Z');
   const view=weeklyInventory(s,'2026-11-28');
   assert.equal(view.current.get('sku').available,0);assert.equal(view.current.get('sku').actor.id,'warehouse');
   assert.equal(view.history.length,2);assert.equal(view.history[1].available,68);
@@ -27,7 +27,7 @@ test('Saturday inventory retains imported date and entry time without inventing 
   assert.equal(stockView(s,warehouse,new Date('2026-12-05T00:00:00Z')).balances[0].reported,false);
 });
 test('weekly quantity validation is atomic, dates must be past Saturdays and finance stays read-only',()=>{
-  const s=seed(),before=structuredClone(s),data={date:'2026-11-28',rows:[{skuId:'sku',available:3}]};
+  const s=seed(),before=structuredClone(s),data={date:'2026-11-28',countedAt:now,rows:[{skuId:'sku',available:3}]};
   for(const rows of [[{skuId:'sku',available:''}],[{skuId:'sku',available:-1}],[{skuId:'sku',available:1.2}],[...data.rows,{skuId:'missing',available:4}],[...data.rows,...data.rows]])assert.throws(()=>run(s,'weeklyStock',{...data,rows},warehouse));
   for(const date of ['2026-12-01','2026-12-05','2026-02-30'])assert.throws(()=>run(s,'weeklyStock',{...data,date},warehouse));
   assert.throws(()=>run(s,'weeklyStock',data,{id:'f',role:'employee',stockRole:'finance'}),/权限/);
@@ -51,11 +51,11 @@ test('open page refreshes the Saturday week even without new server revisions, p
   assert.equal(ctx.refreshes,1);assert.equal(ctx.state.week,'2026-12-05');assert.equal(ctx.renders,0);assert.equal(ctx.lastRenderedDay,'2026-12-04');
   ctx.dirty=false;await vm.runInContext('pollShared()',ctx);
   assert.equal(ctx.refreshes,1);assert.equal(ctx.renders,1);assert.equal(ctx.lastRenderedDay,'2026-12-05');
-  const saved=run(seed(),'weeklyStock',{date:'2026-11-28',rows:[{skuId:'sku',available:68}]});
+  const saved=run(seed(),'weeklyStock',{date:'2026-11-28',countedAt:now,rows:[{skuId:'sku',available:68}]});
   const next=weeklyInventory(saved,'2026-12-05');assert.equal(next.current.size,0);assert.equal(next.previous.get('sku').available,68);
 });
 test('removing and restoring a SKU changes only the weekly list, preserving stock and purchase history',()=>{
-  let s=run(seed(),'weeklyStock',{date:'2026-11-28',rows:[{skuId:'sku',available:68}]},warehouse);
+  let s=run(seed(),'weeklyStock',{date:'2026-11-28',countedAt:now,rows:[{skuId:'sku',available:68}]},warehouse);
   const before=structuredClone(s.observations);
   s=run(s,'weeklyList',{skuId:'sku',hidden:true},warehouse);
   assert.equal(s.skus[0].weeklyHidden,true);assert.equal(s.skus[0].status,'在售');assert.deepEqual(s.observations,before);

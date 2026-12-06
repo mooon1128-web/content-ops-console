@@ -12,7 +12,7 @@ import {inventoryEstimate,createInventoryEstimator} from '../public/stock-ops/in
 
 const now='2026-12-04T09:00:00.000Z',admin={id:'a',role:'admin'},warehouse={id:'w',role:'employee',stockRole:'warehouse'};
 const seed=()=>({...emptyStock(),skus:['a','b'].map(id=>({id,name:id,code:id,warehouse:'主仓'})),observations:[{id:'base',skuId:'a',date:'2026-11-28',countedAt:'2026-11-28T09:00:00Z',available:100}],purchasePrivate:{p:{secret:'private'}},costWorkbook:{secret:'cost'}});
-const command=(revision=0)=>({action:'weeklyStock',requestId:'test',revision,data:{date:'2026-11-28',countedAt:now,rows:[{skuId:'a',available:80},{skuId:'b',available:0}]}});
+const command=(revision=0)=>({action:'weeklyStock',requestId:'test',revision,data:{date:'2026-11-28',countedAt:now,rows:[{skuId:'a',available:80,reviewReason:'测试实盘核对'},{skuId:'b',available:0}]}});
 test('confirmed compact receipt produces the same workspace as a full refresh, with no private payload',()=>{
  for(const user of [admin,warehouse]){
   const s=seed(),before=structuredClone(s),c=command(),result=transact(s,c,user,{now});

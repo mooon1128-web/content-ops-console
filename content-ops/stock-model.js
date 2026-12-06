@@ -7,6 +7,7 @@ import { applyProcurement } from './procurement.js';
 import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPONENT_BASIS} from './sales-components.js';
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
 import {createInventoryEstimator,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
+import {pendingInventoryArrivals} from '../public/stock-ops/inventory-arrivals.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 import {applyWholesale,wholesaleView} from './wholesale-orders.js';
 import {wholesaleReviewRoles,canReviewWholesale,canViewWholesale} from '../public/stock-ops/wholesale-access.js';
@@ -173,7 +174,8 @@ function apply(s,action,p,user,now,context={}) {
     if(inventoryWeek(day)!==day)throw fail(400,'库存日期请选择周六');
     if(day>chinaDate(now))throw fail(400,'不能提前记录未来周六的库存');
     if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>1000)throw fail(400,'请至少填写一款库存数量');
-    const countedAt=p.countedAt?instant(p.countedAt):null;
+    if(!p.countedAt)throw fail(400,'请填写实际盘点截止时间，完成到货核对后保存库存');
+    const countedAt=instant(p.countedAt);
     if(countedAt&&(countedAt>now||inventoryWeek(chinaDate(countedAt))!==day))throw fail(400,'盘点截止时间须在所选库存周内，且不能晚于现在');
     const groups=countedAt?inventoryProducts(s.skus,s.observations,context.catalogProducts||[]):[];
     const estimateInventory=countedAt?createInventoryEstimator(s):null;
@@ -187,14 +189,20 @@ function apply(s,action,p,user,now,context={}) {
       if(countedAt){
         const members=groups.find(g=>g.members.some(k=>k.id===skuId))?.members.map(k=>k.id)||[skuId];
         const estimate=estimateInventory(members,countedAt),comparison=inventoryComparison(estimate,available);
+        const arrivals=pendingInventoryArrivals(s,members,countedAt);
+        if(pRow.arrivalChecks!==undefined&&!Array.isArray(pRow.arrivalChecks))throw fail(400,'到货核对格式不正确');
+        const checks=pRow.arrivalChecks||[];
+        if(checks.length!==arrivals.length||arrivals.some(a=>checks.filter(c=>c?.purchaseId===a.purchaseId&&c.key===a.key&&c.decision==='in-transit').length!==1))throw fail(400,'请先核对同款已发货未登记到货的批次；已收到请补登记，仍在途中请逐批确认');
+        row.arrivalChecks=arrivals.map(a=>({...a,decision:'in-transit',checkedAt:now,actor:row.actor}));
+        const reason=comparison.status==='review'?required(pRow.reviewReason,'库存差异原因（超过5件需管理员审核）',2000):'';
         row.countedAt=countedAt;
-        row.reconciliation={...comparison,expected:estimate.value,range:estimate.range,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
+        row.reconciliation={...comparison,reason,expected:estimate.value,range:estimate.range,baseId:estimate.base?.id||null,baseAt:estimate.baseAt||null,asOf:countedAt,totals:estimate.totals,pending:estimate.pending,complete:estimate.complete,tolerance:5};
       }
       return row;
     });
     // Append corrections as new records so both the stock date and entry history survive.
     s.observations.push(...rows);
-    for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'差值过大，管理员需要审核',quantity:row.reconciliation.difference??row.reconciliation.reviewDifference,status:'待核',detail:`人工盘点 ${row.available} 件。${row.reconciliation.message} 已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
+    for(const row of rows)if(row.reconciliation?.status==='review')s.issues.push({...stamp({},user,now),skuId:row.skuId,title:'差值过大，管理员需要审核',quantity:row.reconciliation.difference??row.reconciliation.reviewDifference,status:'待核',detail:`人工盘点 ${row.available} 件。${row.reconciliation.message} 核对说明：${row.reconciliation.reason}。已保留人工盘点作为新起点，请核对销售、批发、寄样与到货记录。${row.reconciliation.pending.join('；')}`,source:`库存记录 ${row.id}`});
     return rows;
   }
   if(action==='platformShipments')return importPlatformShipments(s,p,user,now,{fail,required,number,instant,skuExists,stamp});
