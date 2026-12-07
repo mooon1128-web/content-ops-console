@@ -1,8 +1,8 @@
 import {purchaseBalanceAccount,balanceCents} from './purchase-balances.js?v=20261204-balance-group-v1';
-import {AUTOMATIC_ACCEPTANCE,pendingAcceptance} from './receipt-acceptance.js?v=20261207-auto-acceptance-v1';
-import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-auto-acceptance-v1';
+import {AUTOMATIC_ACCEPTANCE,pendingAcceptance} from './receipt-acceptance.js?v=20261207-daily-acceptance-v1';
+import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-daily-acceptance-v1';
 import {showBalanceGroupEditor} from './purchase-balance-group-ui.js?v=20261204-balance-group-v1';
-import {editReceipt,deleteReceipt,receiptHistoryHtml,deletedReceiptsHtml} from './receipt-edit-ui.js?v=20261207-auto-acceptance-v1';
+import {editReceipt,deleteReceipt,receiptHistoryHtml,deletedReceiptsHtml} from './receipt-edit-ui.js?v=20261207-daily-acceptance-v1';
 import {showShipmentForm,shipmentProofGallery,shipmentStatus} from './shipment-ui.js?v=20261204-shipment-fast-v1';
 import {reconciliationCard,downloadRecordImage} from './record-image.js';
 import {reconciliation,reconciliationKey,latestHandoff,handoffCurrent} from './purchase-reconciliation.js';
@@ -76,7 +76,7 @@ export function renderPurchases(a){
   bindAll('[data-edit-purchase]',el=>editPurchase(orders.find(o=>o.id===el.dataset.editPurchase)));
   bindAll('[data-purchase]',el=>detail(orders.find(o=>o.id===el.dataset.purchase)));bindImageFallback();
   function receivePurchase(o){
-    const key=crypto.randomUUID();showEditor('登记到货 · '+o.reference,field('reference','本次收货单号')+field('trackingNumber','到货物流单号（选填）','','text',false)+field('at','实际收货时间（北京时间）','','datetime-local')+field('good','本次已验收合格数量','','number')+field('defect','本次已确认瑕疵数量','','number')+pendingAcceptanceField()+select('returnDecision','瑕疵品处理',['待确认','需寄回','留仓处理'])+area('note','收货验收说明')+area('overReceiptReason','超收原因（未超收可留空）','',false),d=>command('purchaseReceive',{...d,acceptanceMode:AUTOMATIC_ACCEPTANCE,purchaseId:o.id,at:iso(d.at)},key),'只填写本次实际收到并处理的合格、瑕疵数量。待验收自动按已发货减累计已验收计算，无需填写；尚未处理的数量不作为实际入库。请填写真实收货时间；已有人工盘点包含的历史到货不会重复增加库存。');
+    const key=crypto.randomUUID();showEditor('登记到货 · '+o.reference,field('reference','本次验收编号（自动生成，可修改）','YS-'+key.slice(0,8))+field('trackingNumber','到货物流单号（选填）','','text',false)+field('at','本次验收／入库时间（北京时间）','','datetime-local')+field('good','本次已验收合格数量','','number')+field('defect','本次已确认瑕疵数量','','number')+pendingAcceptanceField()+select('returnDecision','瑕疵品处理',['待确认','需寄回','留仓处理'])+area('note','收货验收说明')+area('overReceiptReason','超收原因（未超收可留空）','',false),d=>command('purchaseReceive',{...d,acceptanceMode:AUTOMATIC_ACCEPTANCE,purchaseId:o.id,at:iso(d.at)},key),'每天验收多少，就填写本次合格和瑕疵多少。优先处理这批已实收待检的货物，不重复增加实收；超出已有待检的部分才登记为新到货。待验收自动减少，无需一次验收完。请填写本次实际验收／入库时间；补录已包含在人工盘点中的历史记录不会重复增加库存。');
     bindPendingAcceptance($('#editor-form'),{state:()=>a.getState?.()||a.state,order:o});
   }
   const reportFor=o=>({...reconciliation(state,o.id),product:{name:a.productName?a.productName(o.skuId):sku(o.skuId)?.name,code:sku(o.skuId)?.code}});

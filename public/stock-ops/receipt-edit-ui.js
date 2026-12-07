@@ -1,6 +1,6 @@
 import {receiptRevisionKey} from './receipt-revision.js';
-import {AUTOMATIC_ACCEPTANCE} from './receipt-acceptance.js?v=20261207-auto-acceptance-v1';
-import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-auto-acceptance-v1';
+import {AUTOMATIC_ACCEPTANCE} from './receipt-acceptance.js?v=20261207-daily-acceptance-v1';
+import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-daily-acceptance-v1';
 
 const localMinute = at => new Date(Date.parse(at)+8*3600000).toISOString().slice(0,16);
 const date = at => at ? new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '—';

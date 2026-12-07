@@ -160,6 +160,40 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     if(order.status!=='已下单')throw fail(400,'请先确认该批次已经下单');
     if(p.acceptanceMode!==undefined&&p.acceptanceMode!==AUTOMATIC_ACCEPTANCE)throw fail(400,'验收方式无效');
     const automatic=p.acceptanceMode===AUTOMATIC_ACCEPTANCE;
+    if(automatic){
+      // Daily acceptance first classifies goods already physically received.
+      // Only the remainder is a new receipt; keep the original receipt and its
+      // inspection ledger so stock, factory reconciliation and retries agree.
+      const reference=required(p.reference,'本次验收编号'),at=instant(p.at),note=required(p.note,'验收说明',2000);
+      let good=number(p.good,'合格品'),defect=number(p.defect,'瑕疵品');
+      if(at>now)throw fail(400,'尚未验收不能提前入库');
+      if(chinaDay(at)<order.orderDate)throw fail(400,'验收日不能早于下单日');
+      if(!good&&!defect)throw fail(400,'请填写本次实际验收的实收数量');
+      const receipts=s.purchaseReceipts.filter(r=>r.purchaseId===order.id),ids=new Set(receipts.map(r=>r.id));
+      if(s.purchaseInspections.some(r=>ids.has(r.receiptId)&&r.reference===reference))throw fail(409,'此次验收已登记');
+      const pending=receipts.map(r=>({receipt:r,quantity:r.pending-s.purchaseInspections.filter(i=>i.receiptId===r.id).reduce((n,i)=>n+i.good+i.defect,0)}))
+        .filter(r=>r.quantity>0).sort((a,b)=>a.receipt.at.localeCompare(b.receipt.at)||a.receipt.id.localeCompare(b.receipt.id));
+      const allocations=[];
+      for(const {receipt,quantity} of pending){
+        if(!good&&!defect)break;
+        const acceptedGood=Math.min(good,quantity),acceptedDefect=Math.min(defect,quantity-acceptedGood);
+        const inspection=applyProcurement(s,'purchaseInspect',{purchaseId:order.id,receiptId:receipt.id,reference,at,good:acceptedGood,defect:acceptedDefect,note},user,now,h,context);
+        if(acceptedDefect&&['需寄回','留仓处理'].includes(p.returnDecision)&&receipt.returnDecision!==p.returnDecision){
+          receipt.decisionHistory??=[];
+          receipt.decisionHistory.push({...stamp({},user,now),previous:receipt.returnDecision,current:p.returnDecision,inspectionId:inspection.id,note});
+          applyProcurement(s,'purchaseDecision',{purchaseId:order.id,receiptId:receipt.id,returnDecision:p.returnDecision,note},user,now,h,context);
+        }
+        allocations.push({receiptId:receipt.id,inspectionId:inspection.id,good:acceptedGood,defect:acceptedDefect});
+        good-=acceptedGood;defect-=acceptedDefect;
+      }
+      let receipt=null;
+      if(good||defect){
+        receipt=applyProcurement(s,'purchaseReceive',{...p,acceptanceMode:undefined,reference,at,note,good,defect,pending:0},user,now,h,context);
+        receipt.acceptanceMode=AUTOMATIC_ACCEPTANCE;
+      }
+      if(!allocations.length)return receipt;
+      return {kind:'purchaseAcceptance',purchaseId:order.id,reference,at,allocations,processedPending:allocations.reduce((n,r)=>n+r.good+r.defect,0),newReceiptQuantity:good+defect,receiptId:receipt?.id||null};
+    }
     const ref=required(p.reference,'本次收货单号');if(s.purchaseReceipts.some(r=>r.purchaseId===order.id&&r.reference===ref))throw fail(409,'这次收货已经登记');
     const row={...stamp({},user,now),purchaseId:order.id,reference:ref,trackingNumber:String(p.trackingNumber||'').trim().slice(0,200),at:instant(p.at),good:number(p.good,'合格品'),defect:number(p.defect,'瑕疵品'),pending:automatic?0:number(p.pending,'待检品'),...(automatic?{acceptanceMode:AUTOMATIC_ACCEPTANCE}:{}),returnDecision:['需寄回','留仓处理'].includes(p.returnDecision)?p.returnDecision:'待确认',note:required(p.note,'验收说明',2000)};
     if(row.at>now)throw fail(400,'尚未到货不能提前入库');if(chinaDay(row.at)<order.orderDate)throw fail(400,'收货日不能早于下单日');if(!row.good&&!row.defect&&!row.pending)throw fail(400,'请填写实收数量');
