@@ -30,7 +30,7 @@ const permissions = {
   catalogImport: ['admin'],
   salesRecipe: ['admin','operations'],
   purchaseComplete:['admin','warehouse'],purchaseHandoffRead:['admin','finance'],
-  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse','finance'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseReceiptUpdate:['admin','warehouse'],purchaseReceiptDelete:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
+  purchase:['admin','operations'],purchaseUpdate:['admin','operations'],purchaseSchedule:['admin','operations'],purchaseShip:['admin','operations','warehouse','finance'],purchaseConfirm:['admin','operations'],purchaseReceive:['admin','warehouse'],purchaseReceiptUpdate:['admin','warehouse'],purchaseReceiptDelete:['admin','warehouse'],purchaseAcceptanceUpdate:['admin','warehouse'],purchaseAcceptanceDelete:['admin','warehouse'],purchaseInspect:['admin','warehouse'],purchaseDecision:['admin','warehouse'],purchaseReturn:['admin','warehouse'],forecast:['admin','operations'],
 };
 export function authorize(user, action) {
   if (!hasStockRole(user,...(permissions[action] || []))) throw fail(403,'当前账号没有此操作权限');
@@ -89,7 +89,7 @@ function apply(s,action,p,user,now,context={}) {
     return reconcileInventoryCounts(s,{skuIds:p.skuIds,catalogProducts:context.catalogProducts,user,now,cause:required(p.reason,'重新核对原因',2000)});
   }
   if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate','wholesaleExtraAdd'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
-  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseBalanceGroup','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
+  if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseBalanceGroup','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseAcceptanceUpdate','purchaseAcceptanceDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
   if(action==='weeklyList'){
     if(p.rows!==undefined){
@@ -338,10 +338,10 @@ export function transact(current,command,user,{now=new Date().toISOString(),plac
   if(command.revision!==current.revision)throw Object.assign(fail(409,'共享数据版本已变化，可能包含前一次提交。当前填写内容已保留，请核对最新记录后重试'),{code:'REVISION_CONFLICT'});
   const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts,skuImage,wholesaleOrder});
   const purchase=receiptRecheckActions.includes(command.action)?next.purchases?.find(o=>o.id===command.data?.purchaseId):null;
-  const inventoryReconciliation=purchase?reconcileInventoryCounts(next,{skuIds:[purchase.skuId],catalogProducts,user,now,cause:({purchaseReceive:'补录到货后自动核对',purchaseReceiptUpdate:'更正到货后自动核对',purchaseReceiptDelete:'删除到货后自动核对',purchaseInspect:'到货验收后自动核对'})[command.action]}):null;
+  const inventoryReconciliation=purchase?reconcileInventoryCounts(next,{skuIds:[purchase.skuId],catalogProducts,user,now,cause:({purchaseReceive:'补录到货后自动核对',purchaseReceiptUpdate:'更正到货后自动核对',purchaseReceiptDelete:'删除到货后自动核对',purchaseInspect:'到货验收后自动核对',purchaseAcceptanceUpdate:'修改单笔验收后自动核对',purchaseAcceptanceDelete:'删除单笔验收后自动核对'})[command.action]}):null;
   next.revision++;next.updatedAt=now;
   next.requests.push({id:requestId,actor:user.id,payloadHash,revision:next.revision});
-  next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result,...(inventoryReconciliation?{inventoryReconciliation}:{})});
+  next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result:structuredClone(result),...(inventoryReconciliation?{inventoryReconciliation}:{})});
   return {state:next,result};
 }
 export function stockView(state,user,now=new Date()) {

@@ -1,14 +1,14 @@
-import {handoffInbox,handoffCurrent,latestHandoff} from './purchase-reconciliation.js?v=20261207-acceptance-history-v1';
-import {reconciliationCard,downloadRecordImage} from './record-image.js?v=20261207-acceptance-history-v1';
-import {reportAcceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-history-v1';
+import {handoffInbox,handoffCurrent,latestHandoff} from './purchase-reconciliation.js?v=20261207-acceptance-edit-v1';
+import {reconciliationCard,downloadRecordImage} from './record-image.js?v=20261207-acceptance-edit-v1';
+import {reportAcceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-edit-v1';
 const date=v=>v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'—';
 export function acceptanceHistoryHtml(report,a,receiptId){
   const {escape:e,num,table}=a,entries=reportAcceptanceEntries(report).filter(r=>!receiptId||r.receiptId===receiptId);
   const rows=entries.map(r=>[
-    e(date(r.at))+'<small>'+e(r.kind==='inspection'?'后续分批验收':r.good+r.defect?'到货时验收':'到货待检登记')+(r.corrected?'（已更正，见到货修改记录）':'')+'</small>',
-    e(r.reference)+'<small>关联到货单：'+e(r.receiptReference)+'</small>',num(r.good),num(r.defect),num(r.pendingAfter),
+    e(date(r.at))+'<small>'+e(r.kind==='inspection'?'后续分批验收':r.good+r.defect?'到货时验收':'到货待检登记')+(r.corrected?'（已更正）':'')+'</small>',
+    e(r.reference)+'<small>关联到货单：'+e(r.receiptReference)+'</small>'+(a.acceptanceAction?a.acceptanceAction(r):''),num(r.good),num(r.defect),num(r.pendingAfter),
     e(r.actorName)+(r.recordedAt?'<small>登记：'+e(date(r.recordedAt))+'</small>':''),
-    '<span class="reconciliation-note">'+e(r.note||'—')+'</span>'
+    '<span class="reconciliation-note">'+e(r.note||'—')+'</span>'+(r.changes?.length?`<details><summary>修改记录（${r.changes.length} 次）</summary>${r.changes.slice().reverse().map(h=>`<p>${e(date(h.at))} · ${e(h.actorName)}<br>修改前：${e(date(h.before.at))}，合格 ${num(h.before.good)}、瑕疵 ${num(h.before.defect)}<br>原因：${e(h.reason)}</p>`).join('')}</details>`:'')
   ]);
   return `<section class="acceptance-history" data-acceptance-history><h3>逐笔验收明细（${entries.length} 条）</h3><p class="muted">按实际验收时间逐笔列出，最新在前；合格、瑕疵均为本次数量，剩余待检为该到货单当次验收后的数量。时间均为北京时间。</p>${table(['实际验收／到货时间','验收编号／到货单','本次合格','本次瑕疵','该单剩余待检','登记人／登记时间','验收说明'],rows,'尚未登记到货或验收。')}</section>`;
 }

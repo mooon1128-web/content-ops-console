@@ -1,6 +1,6 @@
 import {productPresentation} from './sales-ui.js';
 import {purchaseSummary} from './purchasing-math.js';
-import {reportAcceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-history-v1';
+import {reportAcceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-edit-v1';
 const qty=x=>x===null||x===undefined?'待核':String(x);
 const at=x=>x?new Date(x).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'待补';
 export function purchaseRecordCard(state,kind,id){

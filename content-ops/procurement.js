@@ -1,4 +1,5 @@
 import {correctPurchaseReceipt} from './purchase-receipt-edit.js';
+import {correctPurchaseAcceptance} from './purchase-acceptance-edit.js';
 import {AUTOMATIC_ACCEPTANCE} from '../public/stock-ops/receipt-acceptance.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
 import {balanceCents,paymentDueDate,purchaseBalanceAccount,purchaseBalanceOwners} from '../public/stock-ops/purchase-balances.js';
@@ -70,6 +71,7 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     return {kind:action,purchaseId:order.id,purchaseIds:ids};
   }
   if(['purchaseReceiptUpdate','purchaseReceiptDelete'].includes(action))return correctPurchaseReceipt(s,action,p,order,user,now,h);
+  if(['purchaseAcceptanceUpdate','purchaseAcceptanceDelete'].includes(action))return correctPurchaseAcceptance(s,action,p,order,user,now,h);
   if(action==='purchaseComplete'){
     if(p.confirmed!==true)throw fail(400,'请确认该批次入库和售后已全部处理完毕');
     const report=reconciliation(s,order.id),reviewKey=reconciliationKey(s,order.id);

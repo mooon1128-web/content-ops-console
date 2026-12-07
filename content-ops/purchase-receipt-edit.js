@@ -2,7 +2,7 @@ import {receiptRevisionKey} from '../public/stock-ops/receipt-revision.js';
 import {AUTOMATIC_ACCEPTANCE} from '../public/stock-ops/receipt-acceptance.js';
 import {purchaseSummary} from '../public/stock-ops/purchasing-math.js';
 
-export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
+export function correctPurchaseReceipt(s, action, p, order, user, now, h, options={}) {
   const {fail, required, number, instant, stamp, balance} = h;
   const receipt = s.purchaseReceipts.find(r => r.id === p.receiptId && r.purchaseId === order.id);
   if (!receipt) throw fail(404, '这条到货记录不存在或已删除，请刷新列表');
@@ -11,12 +11,7 @@ export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
   const inspections = s.purchaseInspections.filter(r => r.receiptId === receipt.id);
   const returns = s.purchaseReturns.filter(r => r.receiptId === receipt.id);
   const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
-  const reversed = new Set(s.events.filter(e => e.reverses).map(e => e.reverses));
-  const events = s.events.filter(e => e.source?.kind === 'purchase' && e.source.purchaseId === order.id && e.source.receiptId === receipt.id && !e.reverses && !reversed.has(e.id));
-  const expected = {receipt:receipt.good, purchase_hold:receipt.defect + receipt.pending, inspect_good:total(inspections,'good'), factory_return:total(returns,'quantity')};
-  if (events.some(e => !Object.hasOwn(expected,e.type)) || Object.entries(expected).some(([type,qty]) => total(events.filter(e => e.type === type),'quantity') !== qty)) {
-    throw fail(409, '这条到货的库存流水与登记数量不一致，请管理员核对后再更正');
-  }
+  const events = activePurchaseReceiptEvents(s,order,receipt,h);
   const deleting = action === 'purchaseReceiptDelete';
   const version = (receipt.version || 0) + 1;
   let next;
@@ -25,7 +20,7 @@ export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
     if ((inspections.length || returns.length) && p.deleteRelated !== true) throw fail(400, '这条到货还有验收或寄回记录，请确认一并撤销这些记录');
   } else {
     next = {reference:required(p.reference,'本次收货单号'), trackingNumber:String(p.trackingNumber || '').trim().slice(0,200),
-      at:instant(p.at), good:number(p.good,'合格品'), defect:number(p.defect,'瑕疵品'), pending:receipt.acceptanceMode===AUTOMATIC_ACCEPTANCE?0:number(p.pending,'待检品'),
+      at:instant(p.at), good:number(p.good,'合格品'), defect:number(p.defect,'瑕疵品'), pending:receipt.acceptanceMode===AUTOMATIC_ACCEPTANCE&&!options.reclassify?0:number(p.pending,'待检品'),
       returnDecision:['需寄回','留仓处理'].includes(p.returnDecision) ? p.returnDecision : '待确认',
       note:required(p.note,'验收说明',2000), overReceiptReason:String(p.overReceiptReason || '').trim().slice(0,2000)};
     const day = new Date(Date.parse(next.at) + 8 * 3600000).toISOString().slice(0,10);
@@ -58,11 +53,7 @@ export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
     }
   }
   // Validate the final timeline after both reversals and replacements, including deletion-only changes.
-  const times = new Set([...s.events,...s.snapshots].filter(r => r.skuId === order.skuId && r.warehouse === order.warehouse).map(r => r.at));
-  for (const at of times) {
-    const b = balance(s,order.skuId,order.warehouse,at);
-    if (b && (b.good < 0 || b.hold < 0 || b.reserved < 0 || b.reserved > b.good)) throw fail(422,'更正后会出现负库存或预留不足，请先核对后续出库与盘点记录');
-  }
+  validatePurchaseTimeline(s,order,h);
   const change = {...stamp({},user,now),reason,before,eventIds:originals.map(e => e.id)};
   if (deleting) {
     s.deletedPurchaseReceipts ??= [];
@@ -71,8 +62,29 @@ export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
     s.purchaseInspections = s.purchaseInspections.filter(r => r.receiptId !== receipt.id);
     s.purchaseReturns = s.purchaseReturns.filter(r => r.receiptId !== receipt.id);
   } else {
+    if(options.reclassify&&next.pending>0)delete receipt.acceptanceMode;
     Object.assign(receipt,next,{version,updatedAt:now,editedBy:change.actor,eventIds:added,history:[...history,change]});
   }
   order.updatedAt = now;
   return {purchaseId:order.id,receiptId:receipt.id,action,reason,before,current:deleting ? null : structuredClone(receipt)};
+}
+
+export function activePurchaseReceiptEvents(s,order,receipt,{fail}) {
+  const inspections=s.purchaseInspections.filter(r=>r.receiptId===receipt.id),returns=s.purchaseReturns.filter(r=>r.receiptId===receipt.id);
+  const total=(rows,key)=>rows.reduce((n,r)=>n+r[key],0);
+  const reversed = new Set(s.events.filter(e => e.reverses).map(e => e.reverses));
+  const events = s.events.filter(e => e.source?.kind === 'purchase' && e.source.purchaseId === order.id && e.source.receiptId === receipt.id && !e.reverses && !reversed.has(e.id));
+  const expected = {receipt:receipt.good, purchase_hold:receipt.defect + receipt.pending, inspect_good:total(inspections,'good'), factory_return:total(returns,'quantity')};
+  if (events.some(e => !Object.hasOwn(expected,e.type)) || Object.entries(expected).some(([type,qty]) => total(events.filter(e => e.type === type),'quantity') !== qty)) {
+    throw fail(409, '这条到货的库存流水与登记数量不一致，请管理员核对后再更正');
+  }
+  return events;
+}
+
+export function validatePurchaseTimeline(s,order,{balance,fail}) {
+  const times = new Set([...s.events,...s.snapshots].filter(r => r.skuId === order.skuId && r.warehouse === order.warehouse).map(r => r.at));
+  for (const at of times) {
+    const b = balance(s,order.skuId,order.warehouse,at);
+    if (b && (b.good < 0 || b.hold < 0 || b.reserved < 0 || b.reserved > b.good)) throw fail(422,'更正后会出现负库存或预留不足，请先核对后续出库与盘点记录');
+  }
 }

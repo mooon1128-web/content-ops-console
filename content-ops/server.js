@@ -17,7 +17,7 @@ import {promotionView} from './promotion-view.js';
 import RecordOps from '../public/content-ops/ops-core.cjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
-const BUILD_ID='20261207-acceptance-history-v1';
+const BUILD_ID='20261207-acceptance-edit-v1';
 const XHS_UI_VERSION='20261204-published-followup-v2';
 const contentShape={titles:'rows',accounts:'rows',posts:'rows',products:'rows',inventorySettings:'map'};
 import { createServer } from "node:http";
@@ -921,7 +921,7 @@ const server = createServer(async (request, response) => {
         if(command.action==='purchaseShip')await shipmentFiles.validate(user,command.data?.proofs||[]);
         const skuImage=command.action==='skuPicture'&&command.data?.mode==='upload'?await skuImageFiles.validate(user,command.data.imageFile):null;
         if((command.action==='skuPicture'&&(!command.data?.mode||command.data.mode==='catalog'))||(command.action==='weeklyList'&&(command.data?.productId||(Array.isArray(command.data?.rows)&&command.data.rows.some(row=>row?.productId)))))await readStockCatalog();
-        const countCatalog=['weeklyStock','inventoryReconcile','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect'].includes(command.action)?await readStockCatalog():null;
+        const countCatalog=['weeklyStock','inventoryReconcile','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseAcceptanceUpdate','purchaseAcceptanceDelete','purchaseInspect'].includes(command.action)?await readStockCatalog():null;
         const placements=command.action==='sample'?(await xhsStore.read())?.placements||[]:[];
         const users=command.action==='purchaseComplete'?(await readAccessOnly())._access?.users||[]:[];
         let wholesaleOrder;

@@ -1,5 +1,5 @@
 import {purchaseSummary} from './purchasing-math.js';
-import {acceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-history-v1';
+import {acceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-edit-v1';
 
 // One physical delivery remains one row, including every later inspection/return.
 export function reconciliation(state,purchaseId){

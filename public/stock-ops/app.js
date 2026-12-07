@@ -9,10 +9,10 @@ import {applyShipmentReceipt} from './shipment-receipt.js?v=20261204-shipment-fa
 import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261207-daily-acceptance-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
-import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261207-acceptance-history-v1';
+import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261207-acceptance-edit-v1';
 import {renderPromotions} from './promotion-ui.js';
-import {showHandoffInbox} from './purchase-handoff-ui.js?v=20261207-acceptance-history-v1';
-import {handoffInbox} from './purchase-reconciliation.js?v=20261207-acceptance-history-v1';
+import {showHandoffInbox} from './purchase-handoff-ui.js?v=20261207-acceptance-edit-v1';
+import {handoffInbox} from './purchase-reconciliation.js?v=20261207-acceptance-edit-v1';
 import {renderSpecial,prepareSpecialBoardView} from './special-ui.js?v=20261202-task-board-v1';
 import {renderCatalog} from './catalog-ui.js';
 import {renderMonthly,productCell,bindImageFallback,sampleMonthData,productPresentation,setProductCatalog,productCatalog} from './sales-ui.js';

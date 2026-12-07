@@ -3,7 +3,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {inventoryProducts} from '../public/stock-ops/inventory-products.js';
 import {inventoryEstimate,inventoryComparison,inventoryPoint,INVENTORY_TOLERANCE} from '../public/stock-ops/inventory-estimate.js';
 
-export const receiptRecheckActions=['purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect'];
+export const receiptRecheckActions=['purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseAcceptanceUpdate','purchaseAcceptanceDelete','purchaseInspect'];
 export const inventoryReviewTitle='差值过大，管理员需要审核';
 const facts=r=>({expected:r.expected??null,range:r.range??null,difference:r.difference??null,reviewDifference:r.reviewDifference??null,status:r.status,requiresAdminReview:Boolean(r.requiresAdminReview),baseId:r.baseId??null,baseAt:r.baseAt??null,asOf:r.asOf,totals:r.totals,pending:r.pending,complete:r.complete,tolerance:r.tolerance});
 const same=isDeepStrictEqual;

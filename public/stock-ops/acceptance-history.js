@@ -1,5 +1,6 @@
 const actorName = actor => actor?.name || actor?.username || '未记录';
 const chronological = (a,b) => Date.parse(a.at)-Date.parse(b.at);
+const changes=row=>(row.history||[]).map(h=>({at:h.updatedAt,actorName:actorName(h.actor),reason:h.reason,before:{at:h.before.at,reference:h.before.reference,good:h.before.good,defect:h.before.defect,note:h.before.note}}));
 
 // Initial receipt quantities and later inspections are separate increments.
 export function acceptanceEntries(receipts,inspections=[]){
@@ -12,12 +13,13 @@ export function acceptanceEntries(receipts,inspections=[]){
       good:receipt.good,defect:receipt.defect,pendingAfter:pending,note:receipt.note||'',
       actorName:actorName(initial?.actor||receipt.actor),
       recordedAt:initial?.updatedAt||(!receipt.decisionNote&&!receipt.decisionHistory?.length?receipt.updatedAt:null)||null,
-      corrected:Boolean(receipt.history?.length)});
+      corrected:Boolean(receipt.history?.length),changes:changes(receipt)});
     for(const row of inspections.filter(r=>r.receiptId===receipt.id).slice().sort(chronological)){
       pending-=row.good+row.defect;
       entries.push({...common,id:row.id,kind:'inspection',reference:row.reference,at:row.at,
         good:row.good,defect:row.defect,pendingAfter:pending,note:row.note||'',
-        actorName:actorName(row.actor),recordedAt:row.updatedAt||null});
+        actorName:actorName(row.actor),recordedAt:row.createdAt||row.history?.[0]?.before.updatedAt||row.updatedAt||null,
+        corrected:Boolean(row.history?.length),changes:changes(row)});
     }
   }
   // Most recent actual acceptance first, retaining separate entries on one day.
