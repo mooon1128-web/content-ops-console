@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/app-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/app-icon.svg" />
-  <link rel="stylesheet" href="/assets/styles?v=20261122-shared-v3" />
+  <link rel="stylesheet" href="/assets/styles?v=20261207-content-sync-v1" />
 </head>
 <body class="signed-out">
   <section id="login-layer" class="login-layer" aria-label="登录内容运营台">
@@ -28,6 +28,7 @@
       <div>
         <strong>内容运营管理台</strong>
         <small id="storage-status">同步共享数据中</small>
+        <button id="refresh-shared-data" class="secondary-button small" type="button">同步最新数据</button>
         <button id="resolve-sync-conflict" class="secondary-button small" type="button" hidden>导出本机并同步</button>
       </div>
     </div>
@@ -638,9 +639,9 @@
     </button>
   </nav>
   <div id="toast" class="toast" role="status"></div>
-  <script src="/access-ui.js?v=20261122-shared-v3"></script>
+  <script src="/access-ui.js?v=20261207-content-sync-v1"></script>
   <script src="/ops-core.cjs?v=20261122"></script>
-  <script src="/sync-core.js?v=20261122-shared-v3"></script>
-  <script src="/assets/app?v=20261122-shared-v3"></script>
+  <script src="/sync-core.js?v=20261207-content-sync-v1"></script>
+  <script src="/assets/app?v=20261207-content-sync-v1"></script>
 </body>
 </html>

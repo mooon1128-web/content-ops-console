@@ -44,7 +44,7 @@ function client(initial, baseline, network, storageFails = false) {
  vm.runInContext(`const STORAGE_KEY='state';const PENDING_KEY='pending';const API_URL='/state';const isFileMode=false;const deviceId='test-device';let sessionUser={id:'tester'};let sessionEpoch=0;
  let state=${JSON.stringify(initial)}, syncedState=${JSON.stringify(baseline)}, lastSyncedStateAt=${JSON.stringify(baseline.updatedAt)};
  let localCacheUnavailable=false,pendingBackupUnavailable=false;
- let saveTimer=null,saveInFlight=false,hasPendingChanges=false,syncConflict=false,editVersion=0,apiOnline=true,hasLoadedRemoteState=true,syncFailureCount=0;
+ let saveTimer=null,saveInFlight=false,refreshInFlight=null,remoteRenderPending=false,hasPendingChanges=false,syncConflict=false,editVersion=0,apiOnline=true,hasLoadedRemoteState=true,syncFailureCount=0;
  function updateStorageStatus(){}
  ${app.slice(app.indexOf('  function keepPendingChanges()'),app.indexOf('  let refreshTimer'))}
  ${app.slice(app.indexOf('  function queueSave('),app.indexOf('  async function resolveSyncConflict()'))}

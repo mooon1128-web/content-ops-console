@@ -252,6 +252,8 @@
   let apiOnline = false;
   let saveTimer = null;
   let saveInFlight = false;
+  let refreshInFlight = null;
+  let remoteRenderPending = false;
   let syncedState = null;
   let hasPendingChanges = false;
   let syncConflict = false;
@@ -284,7 +286,19 @@
     } catch { localCacheUnavailable = true; }
   }
 
+  function contentEditorOpen() {
+    return Boolean($("dialog[open]") || $(".stats-inline-input"));
+  }
+
+  function renderSharedState() {
+    if (contentEditorOpen()) { remoteRenderPending = true; return false; }
+    remoteRenderPending = false;
+    hydrateControls(); renderAll();
+    return true;
+  }
+
   function acceptRemote(remote) {
+    if (syncedState && Date.parse(remote.updatedAt) < Date.parse(lastSyncedStateAt)) return false;
     if (hasPendingChanges) {
       if (!syncedState) { syncConflict = true; return false; }
       const merged = ContentOpsSync.mergeStates(syncedState, state, remote);
@@ -434,6 +448,8 @@
       status.textContent = apiOnline ? "正在保存共享数据" : "有未同步修改，已保存在本机";
     } else if (apiOnline) {
       status.textContent = `已同步 · ${lastSyncedStateAt ? new Date(lastSyncedStateAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "共享数据已保存"}`;
+      if (remoteRenderPending) status.textContent = "已保存到共享服务器 · 关闭编辑后更新列表";
+      else if (contentEditorOpen()) status.textContent += " · 编辑结束后核对更新";
     } else if (hasLoadedRemoteState || lastSyncedStateAt) {
       status.textContent = "共享数据同步中，显示最近一次数据";
     } else {
@@ -494,7 +510,7 @@
         apiOnline = true;
         retry = !syncConflict;
         if (syncConflict) toast("同一条数据被同时修改，本机修改已保留，请处理同步冲突");
-        else { hydrateControls(); renderAll(); }
+        else renderSharedState();
         return;
       }
       if (response.status === 428) {
@@ -517,6 +533,8 @@
       apiOnline = true;
       hasLoadedRemoteState = true;
       syncFailureCount = 0;
+      renderSharedState();
+      if (!hasPendingChanges) toast("已保存到共享服务器，其他账号会自动同步");
     } catch {
       if (epoch !== sessionEpoch) return;
       apiOnline = false;
@@ -532,40 +550,53 @@
   }
 
   async function refreshRemoteState(options = {}) {
-    if (!sessionUser || isFileMode || saveTimer || saveInFlight || syncConflict || $("dialog[open]")) return;
-    const epoch = sessionEpoch;
-    try {
+    if (!sessionUser || isFileMode) return false;
+    if (saveTimer || saveInFlight || syncConflict || contentEditorOpen()) {
+      if (!options.silent) toast(syncConflict ? "本机修改有冲突，请先核对，修改仍保留" : contentEditorOpen() ? "请先完成或关闭当前编辑，再同步最新数据" : "修改正在保存，保存完成后会自动核对最新数据");
+      updateStorageStatus(); return false;
+    }
+    if (refreshInFlight) return refreshInFlight;
+    const epoch = sessionEpoch, readingVersion = editVersion, readingBase = lastSyncedStateAt;
+    const stillCurrent = () => epoch === sessionEpoch && readingVersion === editVersion && readingBase === lastSyncedStateAt
+      && !saveTimer && !saveInFlight && !syncConflict && !contentEditorOpen();
+    const pending = (async () => { try {
       const versionResponse = await fetch("/api/content-ops/version", { cache: "no-store", signal:AbortSignal.timeout(20000) });
-      if (epoch !== sessionEpoch) return;
+      if (!stillCurrent()) return false;
       if (versionResponse.status === 401) { ContentOpsAccess.expired(); return; }
       if (!versionResponse.ok) throw new Error("version unavailable");
       const version = await versionResponse.json();
-      if (epoch !== sessionEpoch) return;
-      if (syncedState && !hasPendingChanges && version.updatedAt === lastSyncedStateAt) {
-        apiOnline = true; syncFailureCount = 0; updateStorageStatus(); return;
+      if (!stillCurrent()) return false;
+      if (!options.force && syncedState && !hasPendingChanges && version.updatedAt === lastSyncedStateAt) {
+        if (remoteRenderPending) renderSharedState();
+        apiOnline = true; syncFailureCount = 0; updateStorageStatus(); return true;
       }
       const response = await fetch(API_URL, { cache: "no-store", signal:AbortSignal.timeout(20000) });
+      if (!stillCurrent()) return false;
       if (response.status === 401) { ContentOpsAccess.expired(); return; }
       if (!response.ok) throw new Error("api unavailable");
       const remote = normalizeState(await response.json());
-      if (epoch !== sessionEpoch) return;
+      if (!stillCurrent()) return false;
       const changed = remote.updatedAt !== lastSyncedStateAt;
-      if (changed || hasPendingChanges || !syncedState) {
+      if (changed || hasPendingChanges || !syncedState || options.force) {
         if (acceptRemote(remote)) {
-          hydrateControls(); renderAll();
-          if (changed && !options.silent) toast("已同步最新共享数据");
+          renderSharedState();
+          if (!options.silent) toast("已核对并显示最新共享数据");
           if (hasPendingChanges) queueSave(0);
         }
       }
       apiOnline = true;
       hasLoadedRemoteState = true;
       syncFailureCount = 0;
+      return true;
     } catch {
       if (epoch !== sessionEpoch) return;
       syncFailureCount += 1;
       if (syncFailureCount >= 2) apiOnline = false;
-    }
-    updateStorageStatus();
+      return false;
+    } finally { if (epoch === sessionEpoch) updateStorageStatus(); }
+    })();
+    refreshInFlight = pending;
+    try { return await pending; } finally { if (refreshInFlight === pending) refreshInFlight = null; }
   }
 
   async function resolveSyncConflict() {
@@ -589,6 +620,15 @@
     window.addEventListener("online", () => refreshRemoteState({ silent: true }));
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshRemoteState({ silent: true });
+    });
+    const resume = () => {
+      if (!sessionUser || contentEditorOpen()) return;
+      if (remoteRenderPending) renderSharedState();
+      refreshRemoteState({ silent: true });
+    };
+    document.addEventListener("close", resume, true);
+    document.addEventListener("focusout", event => {
+      if (event.target.matches?.('.stats-inline-input')) setTimeout(resume, 0);
     });
   }
 
@@ -1483,7 +1523,7 @@
     post.updatedAt = new Date().toISOString();
     scheduleSave();
     renderAll();
-    toast(`已移动到 ${targetDate}`);
+    toast(`已移动到 ${targetDate}，正在保存到共享服务器`);
   }
 
   function applyProgressThrough(post, index) {
@@ -2351,6 +2391,10 @@
 
     $("#export-data").addEventListener("click", exportData);
     $("#resolve-sync-conflict").addEventListener("click", resolveSyncConflict);
+    $("#refresh-shared-data").addEventListener("click", async event => {
+      const button = event.currentTarget; button.disabled = true;
+      try { await refreshRemoteState({ force: true }); } finally { button.disabled = false; }
+    });
     $("#import-data").addEventListener("change", importData);
     $("#migrate-file-data").addEventListener("click", migrateFileData);
     $("#copy-brief").addEventListener("click", copyBrief);
@@ -2517,6 +2561,7 @@
       clearTimeout(saveTimer); clearInterval(refreshTimer);
       sessionEpoch += 1;
       saveInFlight = false;
+      refreshInFlight = null; remoteRenderPending = false;
       sessionUser = user;
       STORAGE_KEY = `content_ops_state_v2_${user.id}_${user.scopeVersion}`;
       PENDING_KEY = `${STORAGE_KEY}_pending_v2`;
@@ -2533,6 +2578,7 @@
       clearTimeout(saveTimer); clearInterval(refreshTimer);
       sessionEpoch += 1;
       saveInFlight = false;
+      refreshInFlight = null; remoteRenderPending = false;
       saveTimer = null; sessionUser = null;
       if (hasPendingChanges) keepPendingChanges();
     },
