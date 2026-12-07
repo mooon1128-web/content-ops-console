@@ -21,12 +21,12 @@ export function bindWeeklyEstimates(api,{form,entries,displayed}){
   }
   function compare(id){
     const e=estimates.get(id);if(!e)return;
-    const input=inputs.get(id),saved=displayed.get(id);
+    const input=inputs.get(id),record=displayed.get(id),saved=(api.getState?.()||api.state).observations?.find(r=>r.id===record?.id)||record;
     const changed=input&&(input.value!==input.defaultValue||input.validity.badInput);
     const comparison=changed?inventoryComparison(e,input.value):saved?.reconciliation?{...saved.reconciliation,...inventoryComparison({value:saved.reconciliation.expected,complete:saved.reconciliation.complete,range:saved.reconciliation.range},saved.available)}:null;
     const el=comparisons.get(id);if(el){
       el.classList.toggle('inventory-review',comparison?.status==='review');
-      el.textContent=comparison?`${changed?'':'上次保存：'}${comparison.message}${!changed&&saved?.reconciliation?.reason?' 核对说明：'+saved.reconciliation.reason:''}${(changed?e.pending:saved?.reconciliation?.pending)?.length?'（出入库数据仍待核对）':''}`:'填写本次人工实盘数量，与估算核对';
+      el.textContent=comparison?`${changed?'':saved?.reconciliation?.recalculatedAt?'补录后重新核对：':'上次保存：'}${comparison.message}${!changed&&saved?.reconciliation?.reason?' 核对说明：'+saved.reconciliation.reason:''}${(changed?e.pending:saved?.reconciliation?.pending)?.length?'（出入库数据仍待核对）':''}`:'填写本次人工实盘数量，与估算核对';
     }
   }
   function update(changedId){

@@ -1,8 +1,8 @@
 import {checkInventoryBeforeSave} from './weekly-preflight-ui.js?v=20261206-arrival-check-v1';
 import {inventoryWeek, weeklyInventory} from './weekly-stock.js?v=20261206-arrival-check-v1';
-import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261206-arrival-check-v1';
+import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261207-count-recheck-v1';
 import {bindWeeklySaves} from './weekly-save-ui.js?v=20261206-arrival-check-v1';
-import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261206-arrival-check-v1';
+import {bindWeeklyEstimates,beijingInput} from './weekly-estimate-ui.js?v=20261207-count-recheck-v1';
 import {inventoryGroups} from './inventory-order.js';
 import {inventoryProducts,productInventory} from './inventory-products.js?v=20261206-arrival-check-v1';
 import {productCatalog} from './sales-ui.js';
@@ -39,7 +39,7 @@ export function renderWeeklyStock(api) {
     <label class="weekly-search">查找商品<input id="weekly-search" type="search" placeholder="名称、款式或 SKU"></label>
     <div class="weekly-summary"><span id="weekly-record-count"><strong>${recorded}</strong> 款已记录 · ${active.length - recorded} 款待记录</span><small>所选周六：${escape(week)}${week!==state.week?'（历史周）':''}</small></div></div>
     <p class="hint">每周六提醒核对并进入新一周，上次人工数量保留，本周人工栏留空待填；自动估算继续按出入库计算。选择历史日期可补录或修改；正在填写的内容不会因换周而清空。</p>
-    <div class="weekly-estimate-toolbar"><label>本次盘点截止（北京时间）<input id="weekly-counted-at" type="datetime-local" step="1" value="${escape(cutoff)}" min="${escape(week)}T00:00" max="${beijingInput(new Date().toISOString())}" required></label><button id="weekly-use-now" type="button">改为当前时间</button><p>仓内合格实物估算 = 最近人工盘点 ＋ 验收合格入库 − 线上已发货 − 批发已发货 − 博主已寄出。按实际发生时间计算，待检与瑕疵不计入；人工栏记录实盘，合格到货更新到自动库存。盘点截止固定，保存时间不会改变它。保存前核对同款已发货未到货的批次；漏登记请先补录，仍在途需确认。相差超过 5 件时填写原因并标注【差值过大，管理员需要审核】。数据未齐时差额仅供核查。${api.openEvents?'<button type="button" id="weekly-events">查看／登记出入库</button>':''}</p></div>
+    <div class="weekly-estimate-toolbar"><label>本次盘点截止（北京时间）<input id="weekly-counted-at" type="datetime-local" step="1" value="${escape(cutoff)}" min="${escape(week)}T00:00" max="${beijingInput(new Date().toISOString())}" required></label><button id="weekly-use-now" type="button">改为当前时间</button><p>仓内合格实物估算 = 最近人工盘点 ＋ 验收合格入库 − 线上已发货 − 批发已发货 − 博主已寄出。按实际发生时间计算，待检与瑕疵不计入；人工栏记录实盘，合格到货更新到自动库存。盘点截止固定，保存时间不会改变它。保存前核对同款已发货未到货的批次；漏登记请先补录，仍在途需确认。相差超过 5 件时填写原因并标注【差值过大，管理员需要审核】。到货补录或更正后会按原盘点截止重算差额，不超过 5 件取消红色提醒，超过 5 件仍需管理员审核。数据未齐时差额仅供核查。${api.openEvents?'<button type="button" id="weekly-events">查看／登记出入库</button>':''}</p></div>
     <p class="hint">当前是已登记流水推算，非实时库存。${latestShipmentImport?'已导入线上发货报表核对截止 '+escape(textDate(latestShipmentImport))+'（见计算明细，仍有待核项目）。':''}最近已入账销售覆盖至 ${escape(latestSales||'尚未采集')}，销售月报不等于实际发货流水；各类出入库完整截止请看“计算明细”。仓管盘点期间若继续出入库，请补齐到同一截止时间后再比较。</p>
     ${editable?'<div class="weekly-save-toolbar"><button class="primary" type="submit" form="weekly-form" id="weekly-save-all">保存本周库存</button><span id="weekly-message" role="status" aria-live="polite">一次保存所有改动；也可在数量下方单独保存这款。</span></div>':''}
     <form id="weekly-form" class="card weekly-stock"><div class="section-heading"><h2>${escape(week)} 库存</h2><span>一款一个数量 · 0 表示已确认无库存</span></div>

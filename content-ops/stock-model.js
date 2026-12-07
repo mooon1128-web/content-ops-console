@@ -8,6 +8,7 @@ import {addSalesRecipe,calculateComponentSales,digest,recipesDigest,SALES_COMPON
 import {inventoryWeek,weeklyInventory} from '../public/stock-ops/weekly-stock.js';
 import {createInventoryEstimator,inventoryComparison} from '../public/stock-ops/inventory-estimate.js';
 import {pendingInventoryArrivals} from '../public/stock-ops/inventory-arrivals.js';
+import {reconcileInventoryCounts,receiptRecheckActions,inventoryReviewTitle} from './inventory-reconciliation.js';
 import {canEditCollectionPeriod} from '../public/stock-ops/collection-period.js';
 import {applyWholesale,wholesaleView} from './wholesale-orders.js';
 import {wholesaleReviewRoles,canReviewWholesale,canViewWholesale} from '../public/stock-ops/wholesale-access.js';
@@ -17,6 +18,7 @@ export const roles = ['none','viewer','warehouse','operations','marketing','cust
 export const roleOf = user => user.role === 'admin' ? 'admin' : roles.includes(user.stockRole) ? user.stockRole : 'none';
 export const hasStockRole=(user,...wanted)=>wanted.includes(roleOf(user))||(roleOf(user)==='pr_service'&&wanted.some(r=>['pr','customer_service'].includes(r)));
 const permissions = {
+  inventoryReconcile:['admin'],
   wholesaleConfirm:wholesaleReviewRoles,wholesaleShip:['admin','warehouse'],wholesaleShipmentUpdate:['admin','warehouse'],wholesaleExtraAdd:['admin','warehouse'],
   sku: ['admin','operations'], monthly: ['admin','operations'], snapshot: ['admin','warehouse'],
   observation: ['admin','operations'], observationCorrect:['admin','operations'], platformShipments:['admin','operations'], weeklyStock: ['admin','warehouse','operations'], weeklyList: ['admin','warehouse','operations'], skuPicture: ['admin','warehouse','operations'], event: ['admin','warehouse'], sample: ['admin','warehouse'], week: ['admin','warehouse'],
@@ -82,6 +84,10 @@ function appendEvent(s,p,user,now,internal=false,{allowBeforeSnapshot=false}={})
 }
 function apply(s,action,p,user,now,context={}) {
   authorize(user,action);
+  if(action==='inventoryReconcile'){
+    if(p.skuIds!==undefined&&(!Array.isArray(p.skuIds)||!p.skuIds.length||p.skuIds.some(id=>!s.skus.some(k=>k.id===id))))throw fail(400,'要重新核对的商品无效');
+    return reconcileInventoryCounts(s,{skuIds:p.skuIds,catalogProducts:context.catalogProducts,user,now,cause:required(p.reason,'重新核对原因',2000)});
+  }
   if(['wholesaleConfirm','wholesaleShip','wholesaleShipmentUpdate','wholesaleExtraAdd'].includes(action))return applyWholesale(s,action,p,user,now,{fail,required,number,instant,stamp,skuExists,appendEvent},context);
   if(['purchaseComplete','purchaseHandoffRead','purchase','purchaseUpdate','purchasePrivate','purchaseBalanceGroup','purchaseSettle','purchaseReopen','purchaseSchedule','purchaseShip','purchaseConfirm','purchaseReceive','purchaseReceiptUpdate','purchaseReceiptDelete','purchaseInspect','purchaseDecision','purchaseReturn','forecast'].includes(action))return applyProcurement(s,action,p,user,now,{fail,required,number,date,instant,stamp,skuExists,appendEvent,balance},context);
   if(action==='catalogImport')return importCatalog(s,p,user,now,{fail});
@@ -253,7 +259,9 @@ function apply(s,action,p,user,now,context={}) {
   }
   if(['specialCase','specialPlan','specialAction','specialClose'].includes(action))return applySpecial(s,action,p,user,now,{fail,text,required,number,date,instant,skuExists,stamp,appendEvent,balance});
   if(action==='issue') {
-    const row={...stamp(p,user,now),skuId:skuExists(s,p.skuId),title:required(p.title,'待核事项'),detail:required(p.detail,'依据与说明',4000),status:p.status==='已解决'?'已解决':'待核',quantity:number(p.quantity,'待核数量',{optional:true,signed:true}),source:text(p.source,2000)};uniqueUpsert(s.issues,row,k=>k.id);return row;
+    const previous=s.issues.find(i=>i.id===p.id),inventoryReview=previous?.title===inventoryReviewTitle&&previous.source?.startsWith('库存记录 ');
+    if(inventoryReview&&user.role!=='admin')throw fail(403,'库存超差审核事项需要管理员处理');
+    const row={...(inventoryReview?previous:{}),...stamp(p,user,now),skuId:skuExists(s,p.skuId),title:required(p.title,'待核事项'),detail:required(p.detail,'依据与说明',4000),status:p.status==='已解决'?'已解决':'待核',quantity:number(p.quantity,'待核数量',{optional:true,signed:true}),source:text(p.source,2000)};uniqueUpsert(s.issues,row,k=>k.id);return row;
   }
   if(action==='costArchive') {
     if(!p.source||!Array.isArray(p.sheets)||p.sheets.length>100||!(/^[a-f0-9]{64}$/i).test(p.source.sha256||''))throw fail(400,'成本工作簿来源或校验码不正确');
@@ -329,9 +337,11 @@ export function transact(current,command,user,{now=new Date().toISOString(),plac
   if(retry){if(retry.actor!==user.id||retry.payloadHash!==payloadHash)throw fail(409,'请求编号已用于其他操作');return {state:current,replayed:true};}
   if(command.revision!==current.revision)throw Object.assign(fail(409,'共享数据版本已变化，可能包含前一次提交。当前填写内容已保留，请核对最新记录后重试'),{code:'REVISION_CONFLICT'});
   const next=structuredClone(current),result=apply(next,command.action,command.data||{},user,now,{placements,users,catalogProducts,skuImage,wholesaleOrder});
+  const purchase=receiptRecheckActions.includes(command.action)?next.purchases?.find(o=>o.id===command.data?.purchaseId):null;
+  const inventoryReconciliation=purchase?reconcileInventoryCounts(next,{skuIds:[purchase.skuId],catalogProducts,user,now,cause:({purchaseReceive:'补录到货后自动核对',purchaseReceiptUpdate:'更正到货后自动核对',purchaseReceiptDelete:'删除到货后自动核对',purchaseInspect:'到货验收后自动核对'})[command.action]}):null;
   next.revision++;next.updatedAt=now;
   next.requests.push({id:requestId,actor:user.id,payloadHash,revision:next.revision});
-  next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result});
+  next.audit.push({id:randomUUID(),at:now,actor:{id:user.id,name:user.name,username:user.username},action:command.action,beforeRevision:current.revision,revision:next.revision,result,...(inventoryReconciliation?{inventoryReconciliation}:{})});
   return {state:next,result};
 }
 export function stockView(state,user,now=new Date()) {
