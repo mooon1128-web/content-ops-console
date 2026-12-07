@@ -1,4 +1,6 @@
 import {pendingInventoryArrivals} from './inventory-arrivals.js?v=20261206-arrival-check-v1';
+import {AUTOMATIC_ACCEPTANCE} from './receipt-acceptance.js?v=20261207-auto-acceptance-v1';
+import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-auto-acceptance-v1';
 import {createInventoryEstimator,inventoryComparison} from './inventory-estimate.js?v=20261205-count-review-v1';
 import {inventoryProducts} from './inventory-products.js?v=20261205-sample-dates-v1';
 import {productCatalog,productPresentation} from './sales-ui.js';
@@ -29,7 +31,7 @@ export async function checkInventoryBeforeSave(api,{rows,countedAt}){
         return `<section class="card" data-check-sku="${escape(row.skuId)}"><h3>${escape(row.name)} · 人工盘点 ${row.available} 件</h3>${row.arrivals.map(a=>{
           const prior=choices.get(a.purchaseId),choice=prior?.key===a.key?prior.decision:'';
           let draft=receiptDrafts.get(a.purchaseId);if(!draft){draft={reference:'COUNT-IN-'+crypto.randomUUID()};receiptDrafts.set(a.purchaseId,draft);}
-          return `<section class="hint" data-arrival-purchase="${escape(a.purchaseId)}"><strong>批次 ${escape(a.reference)} · ${escape(a.warehouse)}</strong><p>已发 ${a.shipped} 件 · 已登记实收 ${a.received} 件 · 尚未登记到货 ${a.outstanding} 件</p><label>请核对实际到货情况<select data-arrival-choice required><option value="">请选择核对结果</option><option value="in-transit" ${choice==='in-transit'?'selected':''}>已核实，剩余货物仍在途中</option><option value="received" ${choice==='received'?'selected':''}>已收到，漏登记或未登记完整</option></select></label><fieldset data-arrival-form ${choice==='received'?'':'hidden disabled'}><legend>补登记这批到货</legend><p>填写本次实际收到的数量，不使用盘点差值代替到货量；不确定是否合格的数量填入待检。</p><div class="form-grid">${field('reference','本次收货单号',draft.reference)}${field('trackingNumber','物流单号（选填）',draft.trackingNumber||'','text',false)}${field('at','实际收货时间（北京时间）',draft.at||'','datetime-local')}${field('good','已验收合格数量',draft.good??'','number')}${field('defect','已确认瑕疵数量',draft.defect??'','number')}${field('pending','尚未验收数量',draft.pending??'','number')}<label class="wide">收货验收说明<textarea data-receipt-field="note" required>${escape(draft.note||'')}</textarea></label><label class="wide">超收原因（未超收可留空）<textarea data-receipt-field="overReceiptReason">${escape(draft.overReceiptReason||'')}</textarea></label></div><button type="button" class="primary" data-save-arrival>保存到货，重新核对</button><p data-arrival-message role="status"></p></fieldset></section>`;
+          return `<section class="hint" data-arrival-purchase="${escape(a.purchaseId)}"><strong>批次 ${escape(a.reference)} · ${escape(a.warehouse)}</strong><p>已发 ${a.shipped} 件 · 已登记实收 ${a.received} 件 · 尚未登记到货 ${a.outstanding} 件</p><label>请核对实际到货情况<select data-arrival-choice required><option value="">请选择核对结果</option><option value="in-transit" ${choice==='in-transit'?'selected':''}>已核实，剩余货物仍在途中</option><option value="received" ${choice==='received'?'selected':''}>已收到，漏登记或未登记完整</option></select></label><fieldset data-arrival-form ${choice==='received'?'':'hidden disabled'}><legend>补登记这批到货</legend><p>填写本次实际收到并验收的合格、瑕疵数量，不使用盘点差值代替到货量；剩余待验收自动计算。</p><div class="form-grid">${field('reference','本次收货单号',draft.reference)}${field('trackingNumber','物流单号（选填）',draft.trackingNumber||'','text',false)}${field('at','实际收货时间（北京时间）',draft.at||'','datetime-local')}${field('good','已验收合格数量',draft.good??'','number')}${field('defect','已确认瑕疵数量',draft.defect??'','number')}${pendingAcceptanceField()}<label class="wide">收货验收说明<textarea data-receipt-field="note" required>${escape(draft.note||'')}</textarea></label><label class="wide">超收原因（未超收可留空）<textarea data-receipt-field="overReceiptReason">${escape(draft.overReceiptReason||'')}</textarea></label></div><button type="button" class="primary" data-save-arrival>保存到货，重新核对</button><p data-arrival-message role="status"></p></fieldset></section>`;
         }).join('')}${row.comparison?.status==='review'?`<p class="inventory-review">${escape(row.comparison.message)}</p><label>差异原因（必填，交管理员审核）<textarea data-review-reason="${escape(row.skuId)}" maxlength="2000" required placeholder="例如：已核实到货，仍有出库记录待补；首次盘点调整及核对依据">${escape(reasons.get(row.skuId)||'')}</textarea></label>`:''}</section>`;
       }).join('')}</div><p data-check-message role="alert"></p><div class="actions"><button type="button" class="primary" data-check-confirm>核对完成，保存库存</button></div>`;
       dialog.querySelector('[data-check-cancel]').onclick=()=>finish(null);
@@ -38,6 +40,7 @@ export async function checkInventoryBeforeSave(api,{rows,countedAt}){
         const id=section.dataset.arrivalPurchase,a=current.flatMap(r=>r.arrivals).find(a=>a.purchaseId===id),select=section.querySelector('[data-arrival-choice]'),fieldset=section.querySelector('fieldset');
         select.onchange=()=>{choices.set(id,{key:a.key,decision:select.value});fieldset.hidden=select.value!=='received';fieldset.disabled=fieldset.hidden;};
         section.querySelectorAll('[data-receipt-field]').forEach(el=>el.oninput=()=>{receiptDrafts.get(id)[el.dataset.receiptField]=el.value;});
+        bindPendingAcceptance(section,{state,order:state().purchases.find(p=>p.id===id),goodSelector:'[data-receipt-field="good"]',defectSelector:'[data-receipt-field="defect"]'});
         section.querySelector('[data-save-arrival]').onclick=()=>saveArrival(section,id);
       });
       dialog.querySelector('[data-check-confirm]').onclick=()=>{
@@ -61,7 +64,7 @@ export async function checkInventoryBeforeSave(api,{rows,countedAt}){
         const draft=receiptDrafts.get(id);
         if(!committed.has(id)){
           status.textContent='正在保存到货，盘点数量保留中…';
-          await api.command('purchaseReceive',{...draft,purchaseId:id,at:new Date(draft.at+(draft.at.length===16?':00':'')+'+08:00').toISOString(),returnDecision:'待确认'});
+          await api.command('purchaseReceive',{...draft,acceptanceMode:AUTOMATIC_ACCEPTANCE,purchaseId:id,at:new Date(draft.at+(draft.at.length===16?':00':'')+'+08:00').toISOString(),returnDecision:'待确认'});
           committed.add(id);
         }
         if(!state().purchaseReceipts?.some(r=>r.purchaseId===id&&r.reference===draft.reference))await api.refreshState();

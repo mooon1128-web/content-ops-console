@@ -1,4 +1,5 @@
 import {receiptRevisionKey} from '../public/stock-ops/receipt-revision.js';
+import {AUTOMATIC_ACCEPTANCE} from '../public/stock-ops/receipt-acceptance.js';
 import {purchaseSummary} from '../public/stock-ops/purchasing-math.js';
 
 export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
@@ -24,7 +25,7 @@ export function correctPurchaseReceipt(s, action, p, order, user, now, h) {
     if ((inspections.length || returns.length) && p.deleteRelated !== true) throw fail(400, '这条到货还有验收或寄回记录，请确认一并撤销这些记录');
   } else {
     next = {reference:required(p.reference,'本次收货单号'), trackingNumber:String(p.trackingNumber || '').trim().slice(0,200),
-      at:instant(p.at), good:number(p.good,'合格品'), defect:number(p.defect,'瑕疵品'), pending:number(p.pending,'待检品'),
+      at:instant(p.at), good:number(p.good,'合格品'), defect:number(p.defect,'瑕疵品'), pending:receipt.acceptanceMode===AUTOMATIC_ACCEPTANCE?0:number(p.pending,'待检品'),
       returnDecision:['需寄回','留仓处理'].includes(p.returnDecision) ? p.returnDecision : '待确认',
       note:required(p.note,'验收说明',2000), overReceiptReason:String(p.overReceiptReason || '').trim().slice(0,2000)};
     const day = new Date(Date.parse(next.at) + 8 * 3600000).toISOString().slice(0,10);

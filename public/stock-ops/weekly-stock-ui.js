@@ -1,4 +1,4 @@
-import {checkInventoryBeforeSave} from './weekly-preflight-ui.js?v=20261206-arrival-check-v1';
+import {checkInventoryBeforeSave} from './weekly-preflight-ui.js?v=20261207-auto-acceptance-v1';
 import {inventoryWeek, weeklyInventory} from './weekly-stock.js?v=20261206-arrival-check-v1';
 import {weeklyRow,showWeeklyDetails} from './weekly-card-ui.js?v=20261207-count-recheck-v1';
 import {bindWeeklySaves} from './weekly-save-ui.js?v=20261206-arrival-check-v1';

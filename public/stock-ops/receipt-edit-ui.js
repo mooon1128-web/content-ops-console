@@ -1,4 +1,6 @@
 import {receiptRevisionKey} from './receipt-revision.js';
+import {AUTOMATIC_ACCEPTANCE} from './receipt-acceptance.js?v=20261207-auto-acceptance-v1';
+import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance-ui.js?v=20261207-auto-acceptance-v1';
 
 const localMinute = at => new Date(Date.parse(at)+8*3600000).toISOString().slice(0,16);
 const date = at => at ? new Date(at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '—';
@@ -34,13 +36,14 @@ export function editReceipt(a,order,r) {
     (inspections.length||returns.length?`<p class="wide hint">这里修改初次到货时登记的数量，后续 ${inspections.length} 条验收、${returns.length} 条寄回记录会保留。</p>`:'')+
     field('reference','本次收货单号',r.reference)+field('trackingNumber','到货物流单号（选填）',r.trackingNumber||'','text',false)+
     field('at','实际收货时间',localMinute(r.at),'datetime-local')+
-    qty('good','到货时已验收合格数量',r.good)+qty('defect','到货时已确认瑕疵数量',r.defect)+qty('pending','到货时尚未验收数量',r.pending)+
+    qty('good','到货时已验收合格数量',r.good)+qty('defect','到货时已确认瑕疵数量',r.defect)+(r.acceptanceMode===AUTOMATIC_ACCEPTANCE?pendingAcceptanceField():qty('pending','原收货单实收待检数量（历史更正）',r.pending))+
     select('returnDecision','瑕疵品处理',['待确认','需寄回','留仓处理'],r.returnDecision)+area('note','收货验收说明',r.note)+
     area('overReceiptReason','超收原因（未超收可留空）',r.overReceiptReason||'',false)+area('reason','本次修改原因')+
     `<div class="wide">${receiptHistoryHtml(a,r)}</div>`,
     d=>command('purchaseReceiptUpdate',{...d,purchaseId:order.id,receiptId:r.id,expectedKey,at:localMinute(r.at)===d.at?r.at:iso(d.at)}),
     '保存后按实际收货时间重算到货汇总和库存；已保存的人工盘点数量保留。');
   $('#save-editor').textContent='保存修改';
+  if(r.acceptanceMode===AUTOMATIC_ACCEPTANCE)bindPendingAcceptance($('#editor-form'),{state:()=>a.getState?.()||a.state,order,excludeReceiptId:r.id});
 }
 
 export function deleteReceipt(a,order,r) {

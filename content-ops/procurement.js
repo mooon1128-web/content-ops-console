@@ -1,4 +1,5 @@
 import {correctPurchaseReceipt} from './purchase-receipt-edit.js';
+import {AUTOMATIC_ACCEPTANCE} from '../public/stock-ops/receipt-acceptance.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
 import {balanceCents,paymentDueDate,purchaseBalanceAccount,purchaseBalanceOwners} from '../public/stock-ops/purchase-balances.js';
 import {reconciliation,reconciliationKey,latestHandoff} from '../public/stock-ops/purchase-reconciliation.js';
@@ -157,8 +158,10 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
   }
   if(action==='purchaseReceive'){
     if(order.status!=='已下单')throw fail(400,'请先确认该批次已经下单');
+    if(p.acceptanceMode!==undefined&&p.acceptanceMode!==AUTOMATIC_ACCEPTANCE)throw fail(400,'验收方式无效');
+    const automatic=p.acceptanceMode===AUTOMATIC_ACCEPTANCE;
     const ref=required(p.reference,'本次收货单号');if(s.purchaseReceipts.some(r=>r.purchaseId===order.id&&r.reference===ref))throw fail(409,'这次收货已经登记');
-    const row={...stamp({},user,now),purchaseId:order.id,reference:ref,trackingNumber:String(p.trackingNumber||'').trim().slice(0,200),at:instant(p.at),good:number(p.good,'合格品'),defect:number(p.defect,'瑕疵品'),pending:number(p.pending,'待检品'),returnDecision:['需寄回','留仓处理'].includes(p.returnDecision)?p.returnDecision:'待确认',note:required(p.note,'验收说明',2000)};
+    const row={...stamp({},user,now),purchaseId:order.id,reference:ref,trackingNumber:String(p.trackingNumber||'').trim().slice(0,200),at:instant(p.at),good:number(p.good,'合格品'),defect:number(p.defect,'瑕疵品'),pending:automatic?0:number(p.pending,'待检品'),...(automatic?{acceptanceMode:AUTOMATIC_ACCEPTANCE}:{}),returnDecision:['需寄回','留仓处理'].includes(p.returnDecision)?p.returnDecision:'待确认',note:required(p.note,'验收说明',2000)};
     if(row.at>now)throw fail(400,'尚未到货不能提前入库');if(chinaDay(row.at)<order.orderDate)throw fail(400,'收货日不能早于下单日');if(!row.good&&!row.defect&&!row.pending)throw fail(400,'请填写实收数量');
     const current=purchaseSummary(order,s.purchaseReceipts,s.purchaseInspections,s.purchaseReturns);
     if(current.received+row.good+row.defect+row.pending>order.quantity&&!p.overReceiptReason?.trim())throw fail(400,'实收超过下单量，请填写超收原因');row.overReceiptReason=p.overReceiptReason||'';
