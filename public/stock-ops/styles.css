@@ -97,3 +97,9 @@ dialog.purchase-dialog{width:min(1180px,96vw)}.purchase-dialog .wide{min-width:0
   .sidebar-collapsed .sidebar-toggle svg{transform:rotate(-90deg)}
   .sidebar-collapsed #nav,.sidebar-collapsed .side-bottom{display:none}
 }
+
+/* Fully received batches with unresolved defects remain a distinct red queue. */
+button.purchase-defect-filter{color:#b42318;border-color:#df928b;background:#fff2ef}
+button.purchase-defect-filter:hover{color:#8f1b12;border-color:#b42318;background:#fce0db}
+button.purchase-defect-filter[aria-pressed="true"]{color:#fff;border-color:#b42318;background:#b42318}
+button.purchase-defect-filter[aria-pressed="true"]:hover{background:#8f1b12;border-color:#8f1b12}
