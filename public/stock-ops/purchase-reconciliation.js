@@ -1,4 +1,5 @@
 import {purchaseSummary} from './purchasing-math.js';
+import {acceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-history-v1';
 
 // One physical delivery remains one row, including every later inspection/return.
 export function reconciliation(state,purchaseId){
@@ -21,7 +22,8 @@ export function reconciliation(state,purchaseId){
     if(r.remainingDefect>0&&r.returnDecision!=='留仓处理')issues.push(`${r.reference}：还有 ${r.remainingDefect} 件瑕疵未寄回或未确认留仓处理`);
     if(r.remainingDefect>0&&r.returnDecision==='留仓处理'&&!r.decisionNote.trim())issues.push(`${r.reference}：请补充瑕疵留仓处理依据`);
   }
-  return {purchaseId,reference:order.reference,skuId:order.skuId,warehouse:order.warehouse,ordered:order.quantity,rows,totals,issues};
+  return {purchaseId,reference:order.reference,skuId:order.skuId,warehouse:order.warehouse,ordered:order.quantity,rows,totals,issues,
+    acceptanceEntries:acceptanceEntries((state.purchaseReceipts||[]).filter(r=>r.purchaseId===purchaseId),state.purchaseInspections)};
 }
 
 // Explicit facts only. A read receipt/payment edit cannot invalidate warehouse signoff.

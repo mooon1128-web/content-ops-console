@@ -1,5 +1,6 @@
 import {productPresentation} from './sales-ui.js';
 import {purchaseSummary} from './purchasing-math.js';
+import {reportAcceptanceEntries} from './acceptance-history.js?v=20261207-acceptance-history-v1';
 const qty=x=>x===null||x===undefined?'待核':String(x);
 const at=x=>x?new Date(x).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'待补';
 export function purchaseRecordCard(state,kind,id){
@@ -41,6 +42,7 @@ export function reconciliationCard(report){
     rows:[...report.rows.map(r=>[name,r.reference+'\n'+at(r.at),r.received,r.good,r.defect,r.returned]),['合计','全部到货',t.received,t.good,t.defect,t.returned]],
     notes:[`仓库：${report.warehouse}    下单：${report.ordered} 件    少到：${t.shortfall} 件    超收：${t.over} 件`,
       `瑕疵汇总：${t.defect} 件 = 寄回 ${t.returned} 件 + 留仓 ${t.defectInWarehouse} 件；待检 ${t.pending} 件。`,
+      ...reportAcceptanceEntries(report).map(r=>`逐笔验收：${at(r.at)}，${r.kind==='inspection'?'后续验收':'到货登记'} ${r.reference}（到货单 ${r.receiptReference}）；本次合格 ${r.good} 件、瑕疵 ${r.defect} 件，该单剩余待检 ${r.pendingAfter} 件。登记人：${r.actorName}${r.recordedAt?'，登记时间：'+at(r.recordedAt):''}；${r.note||'无说明'}`),
       ...report.rows.filter(r=>r.defect).map(r=>`${r.reference}：瑕疵 ${r.defect} 件，寄回 ${r.returned} 件，留仓 ${r.remainingDefect} 件；${r.remainingDefect?r.returnDecision:'已全部寄回'}。处理依据：${r.decisionNote||r.note||'未填写'}`),
       ...report.rows.flatMap(r=>r.returns.map(x=>`${r.reference}／寄回单 ${x.reference}：${at(x.at)}，寄回 ${x.quantity} 件，物流 ${x.trackingNumber||'未填写'}；${x.note||''}`)),
       ...(report.discrepancyNote?['差额处理：'+report.discrepancyNote]:[]),

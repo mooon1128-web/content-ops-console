@@ -4,9 +4,9 @@ import {pendingAcceptanceField,bindPendingAcceptance} from './receipt-acceptance
 import {showBalanceGroupEditor} from './purchase-balance-group-ui.js?v=20261204-balance-group-v1';
 import {editReceipt,deleteReceipt,receiptHistoryHtml,deletedReceiptsHtml} from './receipt-edit-ui.js?v=20261207-daily-acceptance-v1';
 import {showShipmentForm,shipmentProofGallery,shipmentStatus} from './shipment-ui.js?v=20261204-shipment-fast-v1';
-import {reconciliationCard,downloadRecordImage} from './record-image.js';
-import {reconciliation,reconciliationKey,latestHandoff,handoffCurrent} from './purchase-reconciliation.js';
-import {reconciliationHtml,showHandoffInbox} from './purchase-handoff-ui.js';
+import {reconciliationCard,downloadRecordImage} from './record-image.js?v=20261207-acceptance-history-v1';
+import {reconciliation,reconciliationKey,latestHandoff,handoffCurrent} from './purchase-reconciliation.js?v=20261207-acceptance-history-v1';
+import {reconciliationHtml,showHandoffInbox,acceptanceHistoryHtml} from './purchase-handoff-ui.js?v=20261207-acceptance-history-v1';
 import {uploadContract} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {productCell,bindImageFallback,groupSales,salesValue,monthlyReadModel} from './sales-ui.js';
 import {purchaseSummary,shippingSummary,forecastSupply,dayCount,addDays} from './purchasing-math.js';
@@ -123,7 +123,7 @@ export function renderPurchases(a){
   }
   function receiptDetail(o,r){
     const ins=inspections.filter(i=>i.receiptId===r.id),out=returns.filter(i=>i.receiptId===r.id),pending=r.pending-ins.reduce((s,i)=>s+i.good+i.defect,0),bad=r.defect+ins.reduce((s,i)=>s+i.defect,0)-out.reduce((s,i)=>s+i.quantity,0);
-    showEditor('到货验收与寄回 · '+r.reference,`<div class="wide">${productCell(sku(o.skuId))}<p>本次收货单：${escape(r.reference)} · ${escape(r.at)}</p><p>剩余待检 ${pending} 件 · 仓内瑕疵 ${bad} 件 · ${escape(r.returnDecision)}</p><div class="actions">${pending&&can('warehouse')?button('inspect-purchase','登记待检结果'):''}${can('warehouse')?button('decision-purchase','确认瑕疵处理'):''}${bad&&can('warehouse')?button('return-purchase','登记实际寄回'):''}${can('warehouse')?button('edit-arrival','编辑到货')+button('delete-arrival','删除到货'):''}</div>${receiptHistoryHtml(a,r)}${button('back-arrivals','返回到货列表')}${table(['寄回时间','已寄回数量','退厂单号／物流'],out.map(t=>[escape(t.at),num(t.quantity),escape(t.reference)+'<small>'+escape(t.trackingNumber||'')+'</small>']))}</div>`,async()=>{});$('#save-editor').textContent='关闭';
+    showEditor('到货验收与寄回 · '+r.reference,`<div class="wide">${productCell(sku(o.skuId))}<p>本次收货单：${escape(r.reference)} · ${escape(r.at)}</p><p>剩余待检 ${pending} 件 · 仓内瑕疵 ${bad} 件 · ${escape(r.returnDecision)}</p><div class="actions">${pending&&can('warehouse')?button('inspect-purchase','登记待检结果'):''}${can('warehouse')?button('decision-purchase','确认瑕疵处理'):''}${bad&&can('warehouse')?button('return-purchase','登记实际寄回'):''}${can('warehouse')?button('edit-arrival','编辑到货')+button('delete-arrival','删除到货'):''}</div>${acceptanceHistoryHtml(reportFor(o),a,r.id)}${receiptHistoryHtml(a,r)}${button('back-arrivals','返回到货列表')}${table(['寄回时间','已寄回数量','退厂单号／物流'],out.map(t=>[escape(t.at),num(t.quantity),escape(t.reference)+'<small>'+escape(t.trackingNumber||'')+'</small>']))}</div>`,async()=>{});$('#save-editor').textContent='关闭';
     bind('back-arrivals',()=>arrivalList(o));
     bind('edit-arrival',()=>editReceipt(a,o,r));bind('delete-arrival',()=>deleteReceipt(a,o,r));
     const common=()=>field('reference','本次处理单号')+field('at','实际处理时间',localNow(),'datetime-local');
