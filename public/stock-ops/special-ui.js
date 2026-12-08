@@ -3,6 +3,22 @@ const stages={create:'建立工单',plan:'客服确认方案',receive:'收到特
 let search='',scope='open',selected='';
 export function prepareSpecialBoardView(id=''){search='';scope='open';selected=id;}
 
+const replacementBindings=new WeakSet();
+export function bindReplacementSkuDefault(form) {
+  const original=form?.elements?.namedItem('skuId'),replacement=form?.elements?.namedItem('replacementSkuId'),type=form?.elements?.namedItem('type');
+  if(!original||!replacement||!type||replacementBindings.has(replacement))return;
+  replacementBindings.add(replacement);
+  // Existing choices and any manual change belong to the user, even when cleared.
+  let manuallyChosen=Boolean(replacement.value);
+  const sync=()=>{
+    if(!manuallyChosen&&['exchange','reship'].includes(type.value))replacement.value=original.value;
+  };
+  replacement.addEventListener('change',()=>{manuallyChosen=true;});
+  original.addEventListener('change',sync);
+  type.addEventListener('change',sync);
+  sync();
+}
+
 export function renderSpecial(ctx) {
   const {state,can,$,escape,num,textDate,today,localNow,iso,skuLabel,sku,heading,button,table,pill,field,area,select,showEditor,command,bind,bindAll,csv}=ctx;
   const service=can('operations','customer_service'),wh=can('warehouse');
@@ -37,7 +53,7 @@ export function renderSpecial(ctx) {
     showEditor(c?'认领 / 更新处理方案':'登记特殊售后工单',
       field('reference','工单 / 平台售后编号',c?.reference)+select('type','处理类型',Object.entries(types).filter(([k])=>!unknownOnly||k==='unknown'),type)+
       select('channel','原订单平台',['淘宝','小红书','线下','待认领'],c?.channel||(unknownOnly?'待认领':'淘宝'))+field('order','原订单号（仅待认领可留空）',c?.order,'text',false)+
-      optionalSku('skuId','原件 SKU（仅待认领可留空）',c?.skuId)+optionalSku('replacementSkuId','需补发的新品 SKU',c?.replacementSkuId)+
+      optionalSku('skuId','原件 SKU（仅待认领可留空）',c?.skuId)+optionalSku('replacementSkuId','需补发的新品 SKU',c?.replacementSkuId).replace('</label>','<small>默认与原件同款同色，换款或换色可手动修改。</small></label>')+
       field('returnQty','预计退回件数（纯补发填0）',c?.returnQty??'','number')+field('replacementQty','需补发新品件数（维修填0）',c?.replacementQty??'','number')+
       field('owner','内部负责人',c?.owner)+field('dueDate','下次跟进日期',c?.dueDate,'date',false)+area('nextAction','下一步处理事项',c?.nextAction)+area('reason','客服处理要求 / 待认领件特征',c?.reason)+(c?area('note','本次认领或修改依据'):''),
       d=>{
@@ -46,6 +62,7 @@ export function renderSpecial(ctx) {
         return command(c?'specialPlan':'specialCase',{...d,...(c?{caseId:c.id}:{})},key);
       },
       '一张工单登记一个原件 SKU；多款按工单加不同后缀拆分。待认领件可暂缺原订单和SKU，必须先认领再寄出。维修指原件修好后寄回；涉及新品补发请登记换货或补发。未发生的数量不要填成已处理。');
+    bindReplacementSkuDefault($('#editor-form'));
   }
   const c=cases.find(c=>c.id===selected);if(!c)return;
   const s=c.summary;
