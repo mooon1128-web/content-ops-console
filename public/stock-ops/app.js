@@ -13,7 +13,7 @@ import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './pu
 import {renderPromotions} from './promotion-ui.js';
 import {showHandoffInbox} from './purchase-handoff-ui.js?v=20261207-acceptance-edit-v1';
 import {handoffInbox} from './purchase-reconciliation.js?v=20261207-acceptance-edit-v1';
-import {renderSpecial,prepareSpecialBoardView} from './special-ui.js?v=20261208-special-sku-label-v1';
+import {renderSpecial,prepareSpecialBoardView} from './special-ui.js?v=20261208-special-sku-validation-v1';
 import {renderCatalog} from './catalog-ui.js';
 import {renderMonthly,productCell,bindImageFallback,sampleMonthData,productPresentation,setProductCatalog,productCatalog} from './sales-ui.js';
 const $=s=>document.querySelector(s);

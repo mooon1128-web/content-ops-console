@@ -17,6 +17,33 @@ const plan={reference:'SP-TEST-1',type:'repair',channel:'淘宝',order:'TEST-ORD
 const action={at:'2026-11-22T01:00:00Z',quantity:1,ref:'TEST-DOC',location:'售后区 A1',note:'测试交接依据',nextAction:'检测并跟进'};
 const act=(s,stage,p={})=>run(s,'specialAction',{...action,caseId:s.specialCases[0].id,stage,...p},wh);
 
+test('blank original and replacement selections identify the missing field without creating or changing a case',()=>{
+  const s=setup(),before=structuredClone(s);
+  for(const type of ['repair','exchange','reship']){
+    assert.throws(()=>run(s,'specialCase',{...plan,type,skuId:'',replacementSkuId:'sku1',replacementQty:type==='repair'?0:1,returnQty:type==='reship'?0:1},cs),/请选择原件 SKU/);
+  }
+  const exchange={...plan,type:'exchange',replacementQty:1,replacementSkuId:''};
+  assert.throws(()=>run(s,'specialCase',exchange,cs),/请选择补发新品 SKU/);
+  assert.deepEqual(s,before);
+  const saved=run(s,'specialCase',plan,cs),savedBefore=structuredClone(saved);
+  assert.throws(()=>run(saved,'specialPlan',{...plan,caseId:saved.specialCases[0].id,skuId:'',note:'修改方案'},cs),/请选择原件 SKU/);
+  assert.deepEqual(saved,savedBefore);
+  const unknown=run(s,'specialCase',{...plan,type:'unknown',skuId:'',order:''},wh);
+  assert.equal(unknown.specialCases[0].skuId,null);
+});
+
+test('stale SKU choices name the affected field while valid different original and replacement identities are retained',()=>{
+  let s=setup();
+  const exchange={...plan,type:'exchange',replacementQty:1,replacementSkuId:'sku1'};
+  assert.throws(()=>run(s,'specialCase',{...exchange,skuId:'missing'},cs),/所选原件 SKU已不在商品档案中/);
+  assert.throws(()=>run(s,'specialCase',{...exchange,replacementSkuId:'missing'},cs),/所选补发新品 SKU已不在商品档案中/);
+  s=run(s,'sku',{id:'sku2',code:'DEMO-2',name:'测试另一颜色',warehouse:'主仓'});
+  s=run(s,'specialCase',{...exchange,replacementSkuId:'sku2'},cs);
+  assert.equal(s.specialCases[0].skuId,'sku1');
+  assert.equal(s.specialCases[0].replacementSkuId,'sku2');
+  assert.equal(s.events.length,0);
+});
+
 test('repair round trip stays outside company stock and cannot ship before ready or exceed receipts',()=>{
   let s=run(setup(),'specialCase',plan,cs),initial=balance(s,'sku1','主仓');
   assert.equal(s.events.length,0);

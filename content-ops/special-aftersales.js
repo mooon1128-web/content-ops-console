@@ -13,18 +13,23 @@ export function specialSummary(c) {
 }
 
 export function applySpecial(s,action,p,user,now,helpers) {
-  const {fail,text,required,number,date,instant,skuExists,stamp,appendEvent,balance}=helpers;
+  const {fail,text,required,number,date,instant,stamp,appendEvent,balance}=helpers;
   const role=user.role==='admin'?'admin':user.stockRole;
   const service=()=>{if(!['admin','customer_service','pr_service','operations'].includes(role))throw fail(403,'请客服或管理员核对处理方案');};
   const warehouse=()=>{if(!['admin','warehouse'].includes(role))throw fail(403,'实物交接仅仓管或管理员可确认');};
+  const planSku=(id,label,optional=false)=>{
+    if(!id){if(optional)return null;throw fail(400,`请选择${label}（具体款式和颜色）`);}
+    if(!s.skus.some(k=>k.id===id))throw fail(400,`所选${label}已不在商品档案中，请刷新商品列表后重新选择`);
+    return id;
+  };
   const plan = input => {
     const type=required(input.type,'处理类型');if(!specialTypes[type])throw fail(400,'特殊件类型不正确');
     const unknown=type==='unknown';
     const row={reference:required(input.reference,'工单／售后编号'),type,
       channel:unknown?text(input.channel)||'待认领':required(input.channel,'原订单平台'),
       order:unknown?text(input.order):required(input.order,'原订单号'),
-      skuId:unknown&&!input.skuId?null:skuExists(s,input.skuId),
-      replacementSkuId:input.replacementSkuId?skuExists(s,input.replacementSkuId):null,
+      skuId:planSku(input.skuId,'原件 SKU',unknown),
+      replacementSkuId:planSku(input.replacementSkuId,'补发新品 SKU',true),
       returnQty:number(input.returnQty,'预计退回数量'),replacementQty:number(input.replacementQty,'需补发新品数量'),
       owner:required(input.owner,'内部负责人'),dueDate:input.dueDate?date(input.dueDate):null,
       nextAction:required(input.nextAction,'下一步处理事项',2000),reason:required(input.reason,'处理要求',2000)};
@@ -32,7 +37,7 @@ export function applySpecial(s,action,p,user,now,helpers) {
     if(['repair','unknown'].includes(type)&&(row.returnQty<1||row.replacementQty!==0))throw fail(400,'维修或待认领件需有退回数量，不能同时安排新品补发');
     if(type==='exchange'&&(row.returnQty<1||row.replacementQty<1))throw fail(400,'换货需分别填写退回数量和新品补发数量');
     if(type==='reship'&&(row.returnQty!==0||row.replacementQty<1))throw fail(400,'纯补发不要求退回；有旧件退回请选择换货');
-    if(row.replacementQty&&!row.replacementSkuId)throw fail(400,'请选择实际补发新品SKU');
+    if(row.replacementQty&&!row.replacementSkuId)throw fail(400,'请选择补发新品 SKU（具体款式和颜色）');
     return row;
   };
   const collision = (row,id) => {

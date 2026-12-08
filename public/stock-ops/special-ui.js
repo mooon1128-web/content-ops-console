@@ -40,7 +40,11 @@ export function renderSpecial(ctx) {
       optionalSku('skuId','原件 SKU（仅待认领可留空）',c?.skuId)+optionalSku('replacementSkuId','需补发的新品 SKU',c?.replacementSkuId)+
       field('returnQty','预计退回件数（纯补发填0）',c?.returnQty??'','number')+field('replacementQty','需补发新品件数（维修填0）',c?.replacementQty??'','number')+
       field('owner','内部负责人',c?.owner)+field('dueDate','下次跟进日期',c?.dueDate,'date',false)+area('nextAction','下一步处理事项',c?.nextAction)+area('reason','客服处理要求 / 待认领件特征',c?.reason)+(c?area('note','本次认领或修改依据'):''),
-      d=>command(c?'specialPlan':'specialCase',{...d,...(c?{caseId:c.id}:{})},key),
+      d=>{
+        if(d.type!=='unknown'&&!d.skuId)throw new Error('请选择左侧「原件 SKU」（具体款式和颜色），右侧补发新品不能代替原件选择');
+        if(Number(d.replacementQty)>0&&!d.replacementSkuId)throw new Error('请选择右侧「需补发的新品 SKU」（具体款式和颜色）');
+        return command(c?'specialPlan':'specialCase',{...d,...(c?{caseId:c.id}:{})},key);
+      },
       '一张工单登记一个原件 SKU；多款按工单加不同后缀拆分。待认领件可暂缺原订单和SKU，必须先认领再寄出。维修指原件修好后寄回；涉及新品补发请登记换货或补发。未发生的数量不要填成已处理。');
   }
   const c=cases.find(c=>c.id===selected);if(!c)return;
