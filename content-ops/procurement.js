@@ -2,6 +2,7 @@ import {correctPurchaseReceipt} from './purchase-receipt-edit.js';
 import {correctPurchaseAcceptance} from './purchase-acceptance-edit.js';
 import {AUTOMATIC_ACCEPTANCE} from '../public/stock-ops/receipt-acceptance.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
+import {nextPurchaseReference} from '../public/stock-ops/purchase-reference.js';
 import {balanceCents,paymentDueDate,purchaseBalanceAccount,purchaseBalanceOwners} from '../public/stock-ops/purchase-balances.js';
 import {reconciliation,reconciliationKey,latestHandoff} from '../public/stock-ops/purchase-reconciliation.js';
 import {productPresentation} from '../public/stock-ops/sales-ui.js';
@@ -9,6 +10,11 @@ import {productPresentation} from '../public/stock-ops/sales-ui.js';
 export function applyProcurement(s,action,p,user,now,h,context={}){
   const {fail,required,number,date,instant,stamp,skuExists,appendEvent}=h;
   const chinaDay=v=>new Date(Date.parse(v)+8*3600000).toISOString().slice(0,10);
+  function factoryName(value){
+    if(typeof value!=='string'||!value.trim())throw fail(400,'请填写工厂名称');
+    if(value.trim().length>80)throw fail(400,'工厂名称最多 80 个字符');
+    return value.trim();
+  }
   s.purchases??=[];s.purchaseReceipts??=[];s.purchaseInspections??=[];s.purchaseReturns??=[];s.forecasts??=[];
   if(action==='purchaseHandoffRead'){
     const report=s.purchaseHandoffs?.find(r=>r.id===p.reportId),recipient=report?.recipients.find(r=>r.id===user.id);
@@ -36,13 +42,17 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
     s.forecasts.push(record);return record;
   }
   if(action==='purchase'){
-    const ref=required(p.reference,'补货批次号');if(s.purchases.some(r=>r.reference===ref&&r.skuId===p.skuId))throw fail(409,'此批次的该SKU已经登记');
+    const orderDate=date(p.orderDate);
+    // Older forms supply a manual reference only. Keep their duplicate guard.
+    const factory=p.factory===undefined?null:factoryName(p.factory);
+    const ref=factory?nextPurchaseReference(s.purchases,factory,orderDate):required(p.reference,'补货批次号');
+    if(s.purchases.some(r=>r.reference===ref&&r.skuId===p.skuId))throw fail(409,'此批次的该SKU已经登记');
     const quantity=number(p.quantity,'下单数量');if(!quantity)throw fail(400,'下单数量须大于0');
     if(!['计划','已下单'].includes(p.status))throw fail(400,'请选择计划或已下单');
     // Accept a legacy arrival-only form without silently changing its meaning.
     const expectedShipAt=p.expectedShipAt?date(p.expectedShipAt):null,expectedAt=p.expectedAt?date(p.expectedAt):null;
     if(!expectedShipAt&&!expectedAt)throw fail(400,'请填写预计出货时间');
-    const row={...stamp({},user,now),reference:ref,skuId:skuExists(s,p.skuId),quantity,status:p.status,orderDate:date(p.orderDate),expectedShipAt,expectedAt,warehouse:required(p.warehouse,'仓库'),note:required(p.note,'工厂确认或计划说明',2000)};
+    const row={...stamp({},user,now),reference:ref,...(factory?{factory}:{}),skuId:skuExists(s,p.skuId),quantity,status:p.status,orderDate,expectedShipAt,expectedAt,warehouse:required(p.warehouse,'仓库'),note:required(p.note,'工厂确认或计划说明',2000)};
     if(expectedShipAt&&expectedShipAt<row.orderDate)throw fail(400,'预计出货时间不能早于下单日');
     if(expectedAt&&expectedAt<(expectedShipAt||row.orderDate))throw fail(400,'预计到货日不能早于出货或下单日');
     if(row.status==='已下单'&&row.orderDate>chinaDay(now))throw fail(400,'未来计划不能标为已下单');
@@ -90,7 +100,11 @@ export function applyProcurement(s,action,p,user,now,h,context={}){
   }
   if(action==='purchaseUpdate'){
     if(p.expectedUpdatedAt!==order.updatedAt)throw fail(409,'这批补货已被修改，请关闭编辑并重新打开最新记录后再修改');
-    const next={reference:required(p.reference,'补货批次号'),skuId:skuExists(s,p.skuId),quantity:number(p.quantity,'下单数量'),status:p.status,orderDate:date(p.orderDate),expectedShipAt:p.expectedShipAt?date(p.expectedShipAt):null,expectedAt:p.expectedAt?date(p.expectedAt):null,warehouse:required(p.warehouse,'仓库'),note:required(p.note,'工厂确认或计划说明',2000)};
+    if(order.factory&&p.reference!==undefined&&p.reference!==order.reference)throw fail(400,'自动生成的补货批次号不能修改');
+    const identity=order.factory
+      ?{reference:order.reference,factory:factoryName(p.factory===undefined?order.factory:p.factory)}
+      :{reference:required(p.reference,'补货批次号')};
+    const next={...identity,skuId:skuExists(s,p.skuId),quantity:number(p.quantity,'下单数量'),status:p.status,orderDate:date(p.orderDate),expectedShipAt:p.expectedShipAt?date(p.expectedShipAt):null,expectedAt:p.expectedAt?date(p.expectedAt):null,warehouse:required(p.warehouse,'仓库'),note:required(p.note,'工厂确认或计划说明',2000)};
     if(!next.quantity)throw fail(400,'下单数量须大于0');
     if(!['计划','已下单'].includes(next.status))throw fail(400,'请选择计划或已下单');
     if(!next.expectedShipAt&&!next.expectedAt)throw fail(400,'请填写预计出货时间');

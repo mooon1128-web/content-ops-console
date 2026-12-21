@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {emptyStock,transact,balance} from '../content-ops/stock-model.js';
+import {stockCommandReceipt} from '../content-ops/stock-command-receipt.js';
 import {purchaseSummary,forecastSupply} from '../public/stock-ops/purchasing-math.js';
 const admin={id:'admin',role:'admin',name:'测试负责人'},warehouse={id:'wh',role:'employee',stockRole:'warehouse'},pr={id:'pr',role:'employee',stockRole:'pr'};
 const now='2026-11-22T08:00:00.000Z';
@@ -9,6 +10,39 @@ const run=(s,action,data,user=admin)=>transact(s,{action,data,revision:s.revisio
 const seed=()=>run(run(emptyStock(),'sku',{id:'test',code:'TEST',name:'测试商品',warehouse:'主仓'}),'snapshot',{skuId:'test',warehouse:'主仓',at:'2026-11-20T00:00:00Z',good:30,reserved:10,hold:0,source:'测试基准'});
 const order={skuId:'test',reference:'TEST-PO1',quantity:500,status:'已下单',orderDate:'2026-11-20',expectedAt:'2026-11-21',warehouse:'主仓',note:'测试工厂订单'};
 const receive={reference:'TEST-R1',at:'2026-11-21T01:00:00Z',good:450,defect:30,pending:20,returnDecision:'需寄回',note:'测试验收'};
+test('repeat orders keep the old batch and receive separate factory/day numbers',()=>{
+ const s=run(seed(),'purchase',{...order,reference:'测试厂',quantity:13});
+ const {reference,...automatic}={...order,factory:' 测试厂 ',orderDate:'2026-11-21',expectedAt:'2026-11-25'};
+ const first=run(s,'purchase',automatic);
+ const second=run(first,'purchase',automatic);
+ const next=run(second,'purchase',{...automatic,orderDate:'2026-11-22'});
+ assert.deepEqual(next.purchases.map(o=>o.reference),['测试厂','测试厂-20261121-01','测试厂-20261121-02','测试厂-20261122-01']);
+ assert.deepEqual(next.purchases[0],s.purchases[0]);
+ assert.equal(new Set(next.purchases.map(o=>o.id)).size,4);
+ assert.deepEqual(next.events,s.events);
+ assert.throws(()=>run(next,'purchase',{...automatic,factory:'  '}),/工厂名称/);
+ assert.throws(()=>run(next,'purchase',{...order,reference:'测试厂'}),/已经登记/);
+ const target=next.purchases[1];
+ const edit={...automatic,quantity:550,purchaseId:target.id,expectedUpdatedAt:target.updatedAt,orderDate:'2026-11-22'};
+ const edited=run(next,'purchaseUpdate',edit);
+ assert.equal(edited.purchases[1].reference,target.reference);
+ assert.equal(edited.purchases[1].quantity,550);
+ assert.throws(()=>run(next,'purchaseUpdate',{...edit,reference:'改号'}),/不能修改/);
+});
+test('stale previews, manual numbers and retried requests do not duplicate a batch',()=>{
+ const s=run(seed(),'purchase',{...order,reference:'测试厂-20261120-01'});
+ const data={...order,factory:'测试厂',reference:'测试厂-20261120-02'};
+ const command={action:'purchase',data,requestId:randomUUID(),revision:s.revision};
+ const other=run(s,'purchase',data);
+ assert.throws(()=>transact(other,command,admin,{now}),e=>e.code==='REVISION_CONFLICT');
+ command.revision=other.revision;
+ const saved=transact(other,command,admin,{now});
+ assert.equal(stockCommandReceipt(command,saved).purchaseReference,'测试厂-20261120-03');
+ const replay=transact(saved.state,command,admin,{now});
+ assert.equal(replay.replayed,true);
+ assert.equal(replay.state.purchases.length,3);
+ assert.equal(replay.state.purchases[1].reference,'测试厂-20261120-02');
+});
 test('order, receipt, inspection and factory return keep saleable and defective quantities separate',()=>{
  let s=run(seed(),'purchase',order);const id=s.purchases[0].id;assert.equal(balance(s,'test','主仓').available,20);assert.equal(s.events.length,0);
  s=run(s,'purchaseReceive',{...receive,purchaseId:id},warehouse);const receiptId=s.purchaseReceipts[0].id;

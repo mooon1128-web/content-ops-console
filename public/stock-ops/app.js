@@ -9,7 +9,7 @@ import {applyShipmentReceipt} from './shipment-receipt.js?v=20261204-shipment-fa
 import {renderWeeklyStock,prepareWeeklyBoardView} from './weekly-stock-ui.js?v=20261207-daily-acceptance-v1';
 import {createCommandClient,acceptNewerState} from './reliable-save.js?v=20261123-purchase-reliable-v1';
 import {renderSalesRecipes,collectionInstructions as componentInstructions} from './sales-recipes-ui.js';
-import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261207-acceptance-edit-v1';
+import {renderPurchases,renderReplenishment,preparePurchaseBoardView} from './purchasing-ui.js?v=20261221-purchase-batch-v1';
 import {renderPromotions} from './promotion-ui.js';
 import {showHandoffInbox} from './purchase-handoff-ui.js?v=20261207-acceptance-edit-v1';
 import {handoffInbox} from './purchase-reconciliation.js?v=20261207-acceptance-edit-v1';
@@ -66,8 +66,9 @@ async function command(action,data,key){
     const updated=applyShipmentReceipt(state,result);
     if(updated){state=updated;notice('服务器已确认保存，发货数量已更新。');return result;}
   }
-  try{await refresh(false);notice(action==='purchaseComplete'?'批次已处理完毕，对账资料已发送给管理员和 bonnie。':action==='purchaseHandoffRead'?'已标记为已阅。':'服务器已确认保存，列表已更新。');}
-  catch(error){notice('记录已保存，但列表尚未刷新成功。请点刷新查看，不要重新登记。',true);}
+  const batch=result.purchaseReference?'补货批次 '+result.purchaseReference+' 已登记。':'';
+  try{await refresh(false);notice(batch||(action==='purchaseComplete'?'批次已处理完毕，对账资料已发送给管理员和 bonnie。':action==='purchaseHandoffRead'?'已标记为已阅。':'服务器已确认保存，列表已更新。'));}
+  catch(error){notice((batch||'记录已保存。')+'列表尚未刷新成功，请点刷新查看，不要重新登记。',true);}
   return result;
 }
 async function activate(){const session=await request('/api/content-ops/session');user=session.user;await refresh(false);$('#login').hidden=true;$('#workspace').hidden=false;$('#identity').innerHTML=`${escape(user.name)}<br>${escape(roleLabels[state.role]||state.role)}`;tab=defaultWorkspaceTab(state.role);render();void syncProductCatalog();startLiveSync();const orderId=new URLSearchParams(location.search).get('wholesaleOrder');if(orderId&&!wholesaleLinkOpened){wholesaleLinkOpened=true;tab='wholesale';render();void openWholesaleOrder(wholesaleApi(),orderId);}}
@@ -128,7 +129,7 @@ function openBoardTask(task){
   if(target==='aftersales'&&task.id){const row=[...document.querySelectorAll('[data-case-reference]')].find(el=>el.dataset.caseReference===task.id)?.closest('tr');row?.scrollIntoView({block:'center'});row?.classList.add('task-target-highlight');}
 }
 function wholesaleApi(){return {...purchaseApi(),request,notice,skuLabel,openWholesale:()=>{tab='wholesale';render();}};}
-function purchaseApi(){return {state,userId:user?.id,productName:id=>productPresentation(sku(id)).fullName,$,can,heading,button,table,escape,num,pill,bind,bindAll,showEditor,field,area,select,skuSelect,command,localNow,iso,today,sku,render,syncProductCatalog,catalogStatus};}
+function purchaseApi(){return {state,getState:()=>state,userId:user?.id,productName:id=>productPresentation(sku(id)).fullName,$,can,heading,button,table,escape,num,pill,bind,bindAll,showEditor,field,area,select,skuSelect,command,localNow,iso,today,sku,render,syncProductCatalog,catalogStatus};}
 function purchases(){renderPurchases(purchaseApi());}
 function replenishment(){renderReplenishment(purchaseApi());}
 function special(){renderSpecial({state,can,$,escape,num,textDate,today,localNow,iso,skuLabel,sku,heading,button,table,pill,field,area,select,showEditor,command,bind,bindAll,csv,render});$('#content').insertAdjacentHTML('beforeend',button('ordinary-aftersales','普通退款／换货出入库（'+warehouseTasks(state,productCatalog(),today()).aftersales.filter(c=>c.target==='aftersales').length+' 单待处理）'));bind('ordinary-aftersales',()=>{tab='aftersales';render()});}

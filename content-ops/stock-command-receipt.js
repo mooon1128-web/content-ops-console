@@ -5,6 +5,7 @@ import {inventoryWeek} from '../public/stock-ops/weekly-stock.js';
 export function stockCommandReceipt(command,result){
   const {state}=result;
   const receipt={ok:true,replayed:Boolean(result.replayed),requestId:command.requestId,revision:state.revision,updatedAt:state.updatedAt};
+  if(command.action==='purchase'&&result.result?.factory)receipt.purchaseReference=result.result.reference;
   if(!['weeklyStock','purchaseShip'].includes(command.action)||result.replayed)return receipt;
   const audit=state.audit.at(-1);
   const base={baseRevision:audit.beforeRevision,week:inventoryWeek(new Date(Date.parse(state.updatedAt)+8*3600000).toISOString().slice(0,10)),audit:{...audit,result:{detailDeferred:true}}};
